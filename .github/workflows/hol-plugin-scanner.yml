@@ -23,7 +23,7 @@ jobs:
       - name: HOL Plugin Scanner
         id: hol-scan
         continue-on-error: true
-        uses: hashgraph-online/ai-plugin-scanner-action@bbeac35a403ccc95459cdbe68249916e6149182c # v1.2.537
+        uses: hashgraph-online/ai-plugin-scanner-action@6ed3f34b07bbd674da934c532cc7473ab6365d29 # v1.2.821
         with:
           plugin_dir: "."
           profile: public-marketplace
