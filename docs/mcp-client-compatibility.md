@@ -27,7 +27,7 @@ point is not part of the published `v0.5.0` image.
 | Client path | Install or configure | First check | Evidence boundary |
 | --- | --- | --- | --- |
 | Official MCP SDK (automated baseline) | `pnpm verify:mcp` | Run `pnpm verify:mcp` and inspect JSON result | Protocol-level evidence. This also feeds `tools/verify-client-runtimes.mjs` certification records. |
-| Codex | `codex mcp add unified-ai-system -- docker run --rm -i ghcr.io/happy520ai/unified-ai-system/mcp-server:0.8.0` | Run `codex mcp get unified-ai-system --json`, restart Codex, then use `/mcp verbose`. | Automated source-tree profile verified the official Codex App Server `0.147.0`, all twelve tools, a provider-free enhancement call, and cleanup without a model turn. |
+| Codex | `codex mcp add unified-ai-system -- docker run --rm -i ghcr.io/happy520ai/unified-ai-system/mcp-server:0.8.0` | Run `codex mcp get unified-ai-system --json`, restart Codex, then use `/mcp verbose`. | Automated source-tree profile verified the official Codex App Server `0.147.0` against an older 12-tool build; it made a provider-free enhancement call and cleaned up without a model turn. Re-run against the current 15-tool `0.8.0` roster before treating the client as current-release certified. |
 | WorkBuddy | Declare `mcpServers.unified-ai-system` in `.mcp.json`. Keep any machine-absolute interpreter path as a local uncommitted override; see [local client convergence](#local-client-convergence). | Restart the host, confirm the fifteen tools, then call `gateway_health`. | A config-equivalent host launched the exact `command`/`args`/`cwd` recorded in `.mcp.json`, negotiated MCP `2025-06-18`, discovered twelve tools, and returned fake-provider output. This is launch-parameter and protocol evidence, not a certification of the WorkBuddy UI. |
 | ZCode | Declare `mcp.servers.unified-ai-system` in `.zcode/config.json`. The directory is gitignored because it stores a per-machine interpreter path. | Restart the host, confirm the fifteen tools, then call `gateway_health`. | A config-equivalent host launched the exact `command`/`args`/`cwd`/`env` recorded in `.zcode/config.json`, negotiated MCP `2025-06-18`, discovered twelve tools, and returned fake-provider output. This is launch-parameter and protocol evidence, not a certification of the ZCode UI. |
 | VS Code | Configure the source MCP server in an isolated VS Code profile. | Inspect `vscode.lm.tools`, then invoke `gateway_prompt_enhance` through `vscode.lm.invokeTool`. | VS Code `1.118.1` Extension Host discovered all twelve tools, invoked enhancement, made no model/provider request, and cleaned up. |
@@ -43,7 +43,9 @@ point is not part of the published `v0.5.0` image.
 | Node MCP SDK test host | Run `pnpm verify:mcp`. | The `@modelcontextprotocol/client` harness tests stdio and Streamable HTTP, lists the fifteen tools, calls governed tools, checks HTTP access controls, and closes the managed gateways. | This is real protocol integration evidence covered by the source tests - `@modelcontextprotocol/client` `2.0.0`, `pnpm verify:mcp` 16/16 on 2026-09-26 at `9ee4604c`. It does not certify a third-party client UI. |
 
 > **How to read the tool counts here.** The right-hand columns record the build a host was
-> actually run against, and that certification sweep happened while the published
+> actually run against. The published roster changed as follows: `v0.4.9` exposed
+> 9 tools, `v0.5.0` through `v0.7.0` exposed 12, and `v0.8.0` exposes 15.
+> The certification sweep for the named clients happened while the published
 > surface had twelve tools. The current release exposes fifteen: run
 > `node tools/verify-image-roster.mjs 0.8.0` to print the set, or read the
 > roster note at `docs/verify-mcp-docker-image.html` for what arrived in which

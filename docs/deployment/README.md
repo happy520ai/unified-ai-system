@@ -184,13 +184,29 @@ one Compose replica does not provide cross-host HA or zero-loss recovery across
 every crash window. The designed multi-replica path is the PostgreSQL-backed
 control plane (audit store, usage ledger, idempotency coordinator, task claim
 leases) with stateless data-plane replicas; the `drill:postgres-recovery`
-exercise proves those recovery primitives on a real PostgreSQL instance. A
-reviewed multi-replica deployment profile is still future work: do not treat
-this single-writer profile, the Kubernetes single-replica profile, or the drill
-itself as an HA certification. A copied volume also does not prove local-client/workflow
-recovery: some receipts bind original files to device/inode or equivalent file
-identity. Recreated files can have different identities and must fail closed,
-even if their path and bytes match. Do not edit receipts to force acceptance.
+exercise proves those recovery primitives on a real PostgreSQL instance.
+
+That path is now a reviewed profile, not future work:
+`deploy/compose.release.ha.json` is the single-host multi-replica shape
+described in the multi-replica section above, and it was exercised on
+2026-10-24 with a real stack (four healthy containers, 10/10 authenticated
+requests distributed across both replicas, zero failed requests, full takeover
+by replica B while replica A was stopped, and distribution resuming after A's
+restart). What that evidence does **not** establish:
+
+- do not treat the single-writer Compose profile, the Kubernetes
+  single-replica profile, or the PostgreSQL drill itself as an HA
+  certification;
+- service-level HA on one host is not cross-host or multi-node HA; the
+  Compose host remains a single point of failure;
+- the response cache, PME virtual-key counters, local-client control-plane
+  SQLite state, and model-library state remain per replica, so
+  control-plane routes must not be treated as replicated;
+- a copied volume does not prove local-client/workflow recovery: some
+  receipts bind original files to device/inode or equivalent file
+  identity. Recreated files can have different identities and must fail
+  closed, even if their path and bytes match. Do not edit receipts to force
+  acceptance.
 
 ## Verification coverage and remaining platform work
 

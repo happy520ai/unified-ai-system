@@ -553,6 +553,9 @@ We separate what is verified from what is not claimed:
   Gateway replicas + shared PostgreSQL stores, live failover verified with zero
   failed requests
   ([HA profile, 2026-10-24](docs/deployment/README.md#multi-replica-ha-release-profile)).
+  Per-replica state (response cache, virtual-key counters, local-client control
+  plane, model library) is not replicated; the Compose host remains a single
+  point of failure.
 - Cross-host / multi-node HA: **Not claimed**
 - Third-party assessment: OpenSSF Scorecard runs weekly and publishes a public
   score; a funded human security audit (OpenSSF Alpha-Omega class) and a

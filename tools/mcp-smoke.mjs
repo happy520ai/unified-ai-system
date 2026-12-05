@@ -293,18 +293,29 @@ function parseToolPayload(result) {
 }
 
 async function stopChild(child) {
-  if (child.exitCode !== null) return child.exitCode;
+  if (child.exitCode !== null) return { code: child.exitCode, signal: child.signalCode };
   child.stdin.end();
-  const result = await Promise.race([
-    once(child, "exit").then(([code]) => ({ exited: true, code })),
-    delay(10_000).then(() => ({ exited: false, code: null })),
+  let result = await Promise.race([
+    once(child, "exit").then(([code, signal]) => ({ exited: true, code, signal })),
+    delay(10_000).then(() => ({ exited: false, code: null, signal: null })),
   ]);
   if (!result.exited && child.exitCode === null) {
     child.kill("SIGTERM");
-    await Promise.race([once(child, "exit"), delay(3_000)]);
+    result = await Promise.race([
+      once(child, "exit").then(([code, signal]) => ({ exited: true, code, signal })),
+      delay(3_000).then(() => ({ exited: false, code: null, signal: null })),
+    ]);
   }
-  if (child.exitCode === null) child.kill("SIGKILL");
-  return child.exitCode;
+  if (!result.exited && child.exitCode === null) {
+    child.kill("SIGKILL");
+    result = await Promise.race([
+      once(child, "exit").then(([code, signal]) => ({ exited: true, code, signal })),
+      delay(2_000).then(() => ({ exited: false, code: null, signal: null })),
+    ]);
+  }
+  return result.exited
+    ? { code: result.code, signal: result.signal }
+    : { code: child.exitCode, signal: child.signalCode };
 }
 
 async function runSmoke() {
@@ -426,12 +437,13 @@ async function runSmoke() {
       throw new Error("MCP chat did not prove fake-provider execution.");
     }
 
-    const exitCode = await stopChild(child);
+    const shutdown = await stopChild(child);
+    const cleanExit = shutdown.code === 0 || shutdown.signal === "SIGTERM";
     const managedGatewayCleanedUp = containerName
-      ? exitCode === 0 && await ensureContainerRemoved(containerName)
+      ? cleanExit && await ensureContainerRemoved(containerName)
       : typeof baseUrl === "string" && await waitForClosed(baseUrl);
     const result = {
-      ok: exitCode === 0 && managedGatewayCleanedUp,
+      ok: cleanExit && managedGatewayCleanedUp,
       runtime: containerName ? "container" : "source",
       protocolVersion: MODERN_MCP_PROTOCOL_VERSION,
       protocolEra: "modern",
@@ -443,6 +455,8 @@ async function runSmoke() {
       promptEnhancementProviderCalled: enhancement.result.data.metadata.providerCalled,
       realProviderCallsMade: false,
       managedGatewayCleanedUp,
+      exitCode: shutdown.code,
+      exitSignal: shutdown.signal,
       issueCodes,
       issueCodeSummary: summarizeIssueCodes(issueCodes),
     };

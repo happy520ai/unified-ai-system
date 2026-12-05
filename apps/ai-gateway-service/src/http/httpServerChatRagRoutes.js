@@ -1,3 +1,8 @@
+// ARCHIVED / UNWIRED: the live RAG handlers are dispatched from
+// httpServerRoutes06.js. Keep this module for focused route tests and
+// reversible historical reference; do not add it to HTTP_ROUTE_GROUPS without
+// a dedicated route-triage change.
+
 import { createErrorEnvelope, createOkEnvelope } from "@unified-ai-system/shared-utils";
 import { createRouteFailureEnvelope } from "../core/gatewayService.js";
 import {

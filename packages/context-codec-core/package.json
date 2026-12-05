@@ -8,7 +8,7 @@
     ".": "./src/index.js"
   },
   "scripts": {
-    "check": "node --no-warnings --experimental-vm-modules ../../tools/check-package-source-syntax.mjs src && node --check ./src/runtimeContextCodec.ts && pnpm test",
+    "check": "node --no-warnings --experimental-vm-modules ../../tools/check-package-source-syntax.mjs src && node --check ./src/runtimeContextCodec.ts && node ./test/context-codec-core.test.js && node --test ./src/runtimeContextCodec.test.ts",
     "build": "pnpm check",
     "test": "node ./test/context-codec-core.test.js && node --test ./src/runtimeContextCodec.test.ts"
   },

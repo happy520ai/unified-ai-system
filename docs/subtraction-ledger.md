@@ -19,6 +19,7 @@ deliberately (D5).
 | Item | Inventory | Why not removed now |
 | --- | --- | --- |
 | D2 taiji-beidou preview hooks | Three invocation sites can short-circuit responses: `httpServerChatRoutes.js:69`, `httpServerRoutes02.js:377`, `httpServerRoutes06.js:306`, plus `src/gateway/taijiBeidou*` and `src/capabilities/aiNeurogenesisCompiler.js` imports from `@unified-ai-system/taiji-beidou-engine`. | Unwiring changes observable route behavior (dry-run short-circuits); needs its own test-triage PR. The engine package remains a workspace member. |
+| Archived chat route copies | `httpServerChatRoutes.js` and `httpServerChatRagRoutes.js` have no live dispatcher import; the active native handlers are in `httpServerRoutes06.js`. | Kept for focused guardrails/RAG characterization tests and reversible reference. Headers now mark them archived/unwired; removal still requires a test-triage PR. |
 | D3 three-mode / capabilities simulation layer | `three-mode/`, `capabilities/` (godReviewCellExecutor, selfEvolutionPipeline, aiNeurogenesisCompiler, tianshu) execute as preview/dry-run only. | Routes are contract-tested; 410-ing or deleting them requires re-balancing route permission tables, runtime route coverage (currently 131), and quality evidence assertions in the same change. |
 | forge-core package (92k lines) | Overlaps the gateway's own orchestration/budget/metrics. | Removal or extraction is a repository-level decision (workspace, CI matrix, quality trend history). The gateway-side embedding is already disabled (above), so the runtime surface is already clean. |
 

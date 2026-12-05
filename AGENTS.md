@@ -126,3 +126,15 @@ service process behind.
 ## 每个里程碑节点
 snapshot_codebase + audit_structure 对账；audit_security 安全体检；audit_license 许可证审计
 <!-- pm-mcp:agents-md:v1:end -->
+
+<!-- ano:takeover:managed:v1:begin -->
+<!-- ANO 接管工作流（受管段，自动维护） -->
+
+schema: ano.takeover-managed-instructions/1
+
+- 本段由 ANO 强制接管流程维护；策略状态以 `.ano/takeover/policy.json` 为准。
+- 策略状态：enforced
+- 默认工作流使用 ANO：brief / 任务 / 记忆 / 验收 / DAG。
+- 旧 PM（PM-mcp 与 .pm/）在接管生效期间为只读来源，不主写。
+- 移除本段不等于撤销授权；退出接管须执行 takeover disable/recover。
+<!-- ano:takeover:managed:v1:end -->

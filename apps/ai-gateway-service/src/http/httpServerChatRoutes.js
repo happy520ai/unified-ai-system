@@ -1,3 +1,8 @@
+// ARCHIVED / UNWIRED: the live native /chat and /chat/stream handlers are
+// implemented in httpServerRoutes06.js. Keep this module for its focused
+// guardrails characterization tests and reversible historical reference; do
+// not add it to HTTP_ROUTE_GROUPS without a dedicated route-triage change.
+
 import { createOkEnvelope, createErrorEnvelope } from "@unified-ai-system/shared-utils";
 import { createRouteFailureEnvelope } from "../core/gatewayService.js";
 import { writeJson, writeSseHeaders, writeSseEvent, writeServiceLog } from "./utils/responseUtils.js";

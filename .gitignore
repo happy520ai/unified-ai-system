@@ -111,5 +111,13 @@ docs/star-growth-publish-output.md
 /.workbuddy-ai/
 /Microsoft/Windows/PowerShell/ModuleAnalysisCache
 
+# ANO takeover state: local agent ledger, structure cache, takeover policy and
+# backups. These are machine-local orchestration state, not public product
+# source, and the takeover policy embeds this checkout's absolute path.
+# The managed AGENTS.md segment is tracked on purpose (see the ano:takeover
+# managed block there); the state directory stays ignored so the
+# public-clone gate's tracked-clean precondition holds.
+/.ano/
+
 # Vitest coverage blobs from a collection run, merged by --merge-reports.
 /.vitest-reports/

@@ -9,6 +9,17 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Fixed the credential-free MCP smoke cleanup check on Windows: a controlled
+  `SIGTERM` exit has no numeric `exitCode`, so the verifier now records both
+  exit code and signal and accepts the intentional signal shutdown only after
+  the gateway is confirmed closed.
+- Corrected the current MCP documentation to the source roster of fifteen tools
+  (three read-only Agent Governance inspection tools), labelled older
+  twelve-tool client evidence by its historical build, and documented the
+  single-host scope of the verified multi-replica profile.
+- Marked the unwired chat route copies as archived references; the live native
+  `/chat` and RAG handlers remain in `httpServerRoutes06.js`.
+
 - `/v1/responses` no longer rejects an OpenAI-compatible request that carries
   `reasoning.summary: "none"`. The compatibility route treated the explicit
   "none" value as an unset field and returned a validation error, so clients

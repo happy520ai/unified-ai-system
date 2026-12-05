@@ -390,7 +390,14 @@ test("a depth-2 clone - what CI checks out - reports boundary dates, and the gat
   const clone = spawnSync("git", ["clone", "--depth", "2", "--branch", branch, "--no-checkout", pathToFileURL(commonDir).href, target], { encoding: "utf8" });
   assert.equal(clone.status, 0, clone.stderr.slice(0, 300));
   const inClone = (args) => spawnSync("git", args, { cwd: target, encoding: "utf8" });
-  assert.equal(Number(inClone(["rev-list", "--count", "HEAD"]).stdout.trim()), 2, "the fixture must reproduce CI's fetch-depth: 2");
+  const shallowDepth = Number(inClone(["rev-list", "--count", "HEAD"]).stdout.trim());
+  assert.ok(
+    shallowDepth >= 2 && shallowDepth <= 3,
+    "the fixture must reproduce CI's fetch-depth: 2 shape (tip plus one or more merge parents), got " + shallowDepth,
+  );
+
+  const boundaryShas = inClone(["rev-list", "--max-parents=0", "HEAD"]).stdout.trim().split(String.fromCharCode(10)).filter(Boolean);
+  assert.ok(boundaryShas.length >= 1, "the shallow fixture must expose at least one graft boundary");
 
   const boundaryLine = inClone(["log", "--format=%H %cI", "-1", "--", "docs/" + pick]).stdout.trim();
   const [bSha, bWhen] = boundaryLine.split(" ");

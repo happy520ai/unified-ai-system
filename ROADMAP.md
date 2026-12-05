@@ -9,29 +9,38 @@ This roadmap describes direction, not a promise of dates. Items move forward
 when implementation, tests, documentation, and relevant independent evidence
 support them.
 
-## Now: v0.7.0 — Focus, Console, External Evidence
+## Now: v0.8.x — Close the open local-client gates
 
-v0.7.0 is a deliberately narrow release. It accepts no new capability
-surface; it closes what v0.6.0 already promises and removes friction for
-evaluators:
+v0.8.0 shipped the Agent Governance control plane, governed Workforce code
+delivery, governed long-task operation, the local AI control center, and the
+taiji governed capability surface. The next release is deliberately narrow in
+the same way v0.7.0 was: it accepts no new capability surface and closes the
+release gates the project already declared for itself.
 
-1. **Operations overview API** at `GET /api/overview` — a compact JSON
-   snapshot (provider mode, health, readiness, request stats, circuit
-   state) for CLI and dashboard tooling. The gateway stays terminal-first:
-   no browser console page is served, because the public-clone gate pins
-   `GET /ui` and `GET /console` to 404 (see Not Doing).
-2. **Close the v0.6.0 self-declared release gates** for the local client
-   intelligence gateway: real-client atomic receipt certification and the
-   PostgreSQL mode for route-plan/claim/feedback/outbox state.
-3. **Honest naming**: the opt-in cache similarity layer and the embedding
+1. **Close the declared local-client release gates.** The open list is written
+   down in
+   [the local client intelligence gateway contract](docs/local-client-intelligence-gateway.md#current-implementation-boundary):
+   MCP/A2A client-principal dispatch binding, real-client adapter
+   certification, an independently protected monotonic revocation anchor, a
+   distributed PoP replay guard, async PostgreSQL readiness, real-client atomic
+   receipt/reconciliation certification, distributed route-plan/claim/feedback/
+   outbox state, production Windows broker deployment certification,
+   long-run soak, and clean-VM certification.
+2. **Honest naming**: the opt-in cache similarity layer and the embedding
    provider are described as lexical/approximate, not semantic, unless a
    real semantic model is attached via the HTTP embedding hook.
-4. **Independent verification on-ramps**: an external audit kit, CI
+3. **Independent verification on-ramps**: an external audit kit, CI
    dependency vulnerability scanning, published SBOM artifacts, and private
    vulnerability reporting.
+4. **Keep the core boundary frozen.** Per
+   [ADR-009](.pm/decisions/ADR-009-冻结核心产品边界-Gateway-Provider计量-基础CLI-SDK为核心.md),
+   the compatibility commitment covers the Gateway runtime, Provider dispatch
+   and metering, the base CLI/SDK, and the MCP surfaces. Client governance,
+   Workforce, native Windows authority, and candidate deployment remain
+   extension or experimental boundaries.
 
-Anything not on this list waits. New top-level capability directories are
-frozen until v0.7.0 ships.
+Anything not on this list waits. New top-level capability directories stay
+frozen.
 
 ## Repository Focus Boundaries
 
@@ -53,6 +62,15 @@ per the subtraction ledger discipline).
 Zero-reference dependencies were pruned from the gateway manifest
 (`im-connector-*`); `shared-sdk` stays because test code imports it. Do not
 reintroduce pruned packages without a source import.
+
+A labs package counts as gateway-reachable when the gateway runtime imports it
+directly or through another workspace package. `workforce-contracts` and
+`position-library` have no direct gateway import, but both are reachable:
+`apps/ai-gateway-service/src/workforce/workforceRoleSelection.ts` and
+`apps/ai-gateway-service/src/workforce-preview/workforcePreviewService.js`
+import `workforce-scheduler`, which imports `workforce-contracts` and
+`position-library`. The removal rule applies to packages with no reachable
+path at all, not to packages that are only reached transitively.
 
 ## Not Doing
 
