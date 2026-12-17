@@ -19,15 +19,18 @@ const outputJson = process.argv.includes("--json");
 // hono@4 moved again 4.13.13 -> 4.13.16 and @hono/node-server 2.1.5 -> 2.1.6 on 2026-11-13 because
 // OSV published GHSA-3gg2-335m-rxc6 / GHSA-46wx-v44x-9hh2 / GHSA-4h7h-rv7c-7m2v (all fixed at
 // hono 4.13.16) and GHSA-jpvv-r467-5p4w / GHSA-qv5m-9pm6-hqp3 (fixed at @hono/node-server 2.1.6).
-// Known drift: pnpm-workspace.yaml carries five newer override pins this table does not yet name
-// (glob@13, minimatch@10, @hono/node-server, argparse@1, source-map-js@1) - moves of THOSE pins
-// are not yet forced explicit by this table.
+// vite@8 moved 8.3.3 -> 8.3.7 on 2026-12-17 because the dependency-security job read 8.3.3 as
+// BLOCKED again (Dependabot reported the vite advisory fixed at 8.3.7); the pin stays in the same
+// major line and still clears pnpm's minimum-release-age gate.
+// Known drift: pnpm-workspace.yaml carries eight newer override pins this table does not yet name
+// (glob@13, minimatch@10, @hono/node-server, argparse@1, source-map-js@1, cross-spawn@7, semver@7,
+// ws@8) - moves of THOSE pins are not yet forced explicit by this table.
 const requiredOverrides = Object.freeze({
   "brace-expansion@2": "2.1.7",
   "brace-expansion@5": "5.0.12",
   "postcss@8": "8.5.26",
   "undici@7": "7.30.1",
-  "vite@8": "8.3.3",
+  "vite@8": "8.3.7",
   "@xmldom/xmldom@0.8": "0.8.15",
   "hono@4": "4.13.16",
 });
