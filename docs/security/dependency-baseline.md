@@ -34,20 +34,29 @@ still reports the two SheetJS IDs; policy acceptance is separately visible as
 
 ## Exact SheetJS exceptions
 
-`tools/dependency-vulnerability-policy.json` documents two review decisions:
+`tools/dependency-vulnerability-policy.json` documents two narrowly scoped review decisions:
 
 - `GHSA-4r6h-8v6p-xvw6` / `CVE-2023-30533`: the vendor identifies
   [0.19.3 as the first fixed release](https://cdn.sheetjs.com/advisories/CVE-2023-30533).
 - `GHSA-5pgg-2g8v-p4x9` / `CVE-2024-22363`: the vendor identifies
   [0.20.2 as the first fixed release](https://cdn.sheetjs.com/advisories/CVE-2024-22363).
 
-Both apply only to `xlsx` 0.20.3 from the existing exact official CDN URL and
+The official installation documentation continues to identify the pinned CDN
+0.20.3 artifact; this review does not claim it is newer than every upstream
+release or free of other vulnerabilities. The deployed parser reads uploaded
+workbooks inside a worker with a 25 MiB input limit, 128 MiB old-generation
+limit, 15-second timeout, workbook sheet/row/column/cell limits and a 5 MiB
+extracted-text limit. Those controls reduce resource exposure; they do not make
+an affected parser intrinsically safe.
+
+The exceptions apply only to `xlsx` 0.20.3 from the exact official CDN URL and
 SHA-512 integrity, with matching application manifest and lockfile importer.
-They expire at **2026-12-08 00:00 UTC**. A changed package source, version,
-integrity, advisory ID or expired review cannot use them. A new SheetJS advisory
-still blocks. The policy does not suppress a whole package, npm ecosystem,
-development dependencies, or a severity level. Review expiry requires a new
-evidence-backed change; it is not extended by rerunning the scanner.
+They were re-reviewed on **2026-12-19** and expire at **2027-01-18 00:00 UTC**.
+Each exception lasts only 30 days. A changed package source, version, integrity,
+advisory ID or expired review cannot use it. A new SheetJS advisory still
+blocks. The policy does not suppress a whole package, npm ecosystem,
+development dependencies, or severity. Expiry requires a new evidence-backed
+review and is not extended by rerunning the scanner.
 
 ## Reproduce and inspect
 
