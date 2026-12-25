@@ -68,8 +68,10 @@ async function runSmoke() {
       AI_GATEWAY_REAL_PROVIDER_ENABLED: "true",
       // Pin the lane to OpenAI so the smoke cannot drift to another provider
       // or fall back to the fake lane and still report success.
-      AI_GATEWAY_ENABLED_PROVIDERS: "openai,local-fake-provider",
+      AI_GATEWAY_ENABLED_PROVIDERS: "openai",
       AI_GATEWAY_DEFAULT_PROVIDER: "openai",
+      AI_GATEWAY_FALLBACK_ENABLED: "false",
+      AI_GATEWAY_SMOKE_WRITE_EVIDENCE: "0",
       ...(process.env.OPENAI_MODEL
         ? { AI_GATEWAY_DEFAULT_MODEL: process.env.OPENAI_MODEL }
         : {}),
@@ -139,6 +141,21 @@ function evaluate(report) {
   return failures;
 }
 
+function classifyProviderCallBoundary(report) {
+  const check = report?.checks?.find((item) => item?.name === "real-with-key-openai-route") ?? report?.checks?.[0];
+  if (check?.skipped === true) return "not_reached";
+  const result = check?.result ?? {};
+  const code = result.error?.code ?? result.code ?? "";
+  if (code === "OPENAI_API_KEY_MISSING" || /_SSRF_BLOCKED$/.test(code)) return "not_reached";
+  if (result.success === true && result.data?.executionMode === "real") return "reached";
+  return "unknown";
+}
+
+function realProviderCallMade(report) {
+  const boundary = classifyProviderCallBoundary(report);
+  return boundary === "reached" ? true : boundary === "not_reached" ? false : null;
+}
+
 const hasKey = Boolean(process.env.OPENAI_API_KEY);
 if (!hasKey) {
   emit({
@@ -146,6 +163,7 @@ if (!hasKey) {
     skipped: true,
     reason: "OPENAI_API_KEY is not configured; skipping the real-provider smoke.",
     realProviderCallMade: false,
+    realProviderCallBoundary: "not_reached",
   });
   process.exit(0);
 }
@@ -160,7 +178,8 @@ if (!report) {
     childExitCode: exitCode,
     reason: "The smoke entrypoint did not produce a parseable JSON report.",
     stderrTail: stderr.slice(-500),
-    realProviderCallMade: true,
+    realProviderCallMade: null,
+    realProviderCallBoundary: "unknown",
   });
   process.exit(1);
 }
@@ -178,6 +197,7 @@ emit({
     success: check.skipped === true ? null : check.result?.success === true,
   })),
   failures,
-  realProviderCallMade: true,
+  realProviderCallMade: realProviderCallMade(report),
+  realProviderCallBoundary: classifyProviderCallBoundary(report),
 });
 process.exit(failures.length === 0 ? 0 : 1);
