@@ -11,7 +11,7 @@ overrides:
   undici@7: 7.30.1
   vite@8: 8.3.7
   '@xmldom/xmldom@0.8': 0.8.15
-  hono@4: 4.13.16
+  hono@4: 4.13.26
   source-map-js@1: 1.2.2
   argparse@1: 2.0.1
   '@hono/node-server': 2.1.6
@@ -32,7 +32,7 @@ importers:
         specifier: 1.22.0
         version: 1.22.0(zod@4.6.7)
       '@types/node':
-        specifier: ^26.6.12
+        specifier: 26.6.12
         version: 26.6.12
       '@types/pg':
         specifier: 8.23.1
@@ -50,7 +50,7 @@ importers:
         specifier: 8.23.1
         version: 8.23.1
       typescript:
-        specifier: ^5.6.3
+        specifier: 5.9.3
         version: 5.9.3
       vitest:
         specifier: 5.1.0
@@ -67,6 +67,13 @@ importers:
       '@unified-ai-system/shared-utils':
         specifier: workspace:*
         version: link:../../packages/shared-utils
+    devDependencies:
+      '@unified-ai-system/policy-engine':
+        specifier: workspace:*
+        version: link:../../packages/policy-engine
+      '@unified-ai-system/shared-contracts':
+        specifier: workspace:*
+        version: link:../../packages/shared-contracts
 
   apps/ai-gateway-service:
     dependencies:
@@ -143,8 +150,8 @@ importers:
         specifier: 3.3.1
         version: 3.3.1
       mammoth:
-        specifier: ^1.13.0
-        version: 1.13.0
+        specifier: ^1.13.1
+        version: 1.13.1
       pdf-parse:
         specifier: ^2.4.5
         version: 2.4.5
@@ -170,7 +177,11 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
 
-  packages/codex-context-gateway: {}
+  packages/codex-context-gateway:
+    dependencies:
+      '@unified-ai-system/context-codec-core':
+        specifier: workspace:*
+        version: link:../context-codec-core
 
   packages/context-codec-core:
     dependencies:
@@ -186,6 +197,10 @@ importers:
       '@unified-ai-system/workforce-contracts':
         specifier: workspace:*
         version: link:../workforce-contracts
+    devDependencies:
+      '@unified-ai-system/shared-contracts':
+        specifier: workspace:*
+        version: link:../shared-contracts
 
   packages/forge-core:
     dependencies:
@@ -220,10 +235,10 @@ importers:
     dependencies:
       '@modelcontextprotocol/node':
         specifier: 2.1.2
-        version: 2.1.2(@modelcontextprotocol/server@2.4.0)
+        version: 2.1.2(@modelcontextprotocol/server@2.5.0)
       '@modelcontextprotocol/server':
-        specifier: 2.4.0
-        version: 2.4.0
+        specifier: 2.5.0
+        version: 2.5.0
       '@unified-ai-system/shared-sdk':
         specifier: workspace:*
         version: link:../shared-sdk
@@ -232,8 +247,8 @@ importers:
         version: 4.6.7
     devDependencies:
       '@modelcontextprotocol/client':
-        specifier: 2.4.0
-        version: 2.4.0
+        specifier: 2.5.0
+        version: 2.5.0
 
   packages/mcp-service:
     dependencies:
@@ -242,8 +257,8 @@ importers:
         version: link:../mcp-server
     devDependencies:
       '@modelcontextprotocol/client':
-        specifier: 2.4.0
-        version: 2.4.0
+        specifier: 2.5.0
+        version: 2.5.0
 
   packages/policy-engine:
     dependencies:
@@ -281,12 +296,19 @@ importers:
 
   packages/workforce-scheduler:
     dependencies:
+      '@unified-ai-system/employee-brain-adapter':
+        specifier: workspace:*
+        version: link:../employee-brain-adapter
       '@unified-ai-system/position-library':
         specifier: workspace:*
         version: link:../position-library
       '@unified-ai-system/workforce-contracts':
         specifier: workspace:*
         version: link:../workforce-contracts
+    devDependencies:
+      '@unified-ai-system/shared-contracts':
+        specifier: workspace:*
+        version: link:../shared-contracts
 
   taste-router:
     devDependencies:
@@ -577,7 +599,7 @@ packages:
     resolution: {integrity: sha512-p/KH9MnfNcsm3sR6x4lNgm5j+QN4Et8srKredl9DZfXiyZ1UQ3aQ2YVpFLbqktYN5JI+DB+VZFKM2PqE5hLKjQ==}
     engines: {node: '>=20'}
     peerDependencies:
-      hono: 4.13.16
+      hono: 4.13.26
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -761,12 +783,12 @@ packages:
   '@jridgewell/trace-mapping@0.3.9':
     resolution: {integrity: sha512-3Belt6tdc8bPgAtbcmdtNJlirVoTmEb5e2gC94PnkwEW9jI6CAHUeoG85tjWP5WquqfavoMtMwiG4P926ZKKuQ==}
 
-  '@modelcontextprotocol/client@2.4.0':
-    resolution: {integrity: sha512-LgrD2OphHuG12vfKFKz6SOnq7bKHQmhGJIAYdD+MZBn2npHEyry6uD8zvktodtl5CQM85MO0anUyD9JwmUmxww==}
+  '@modelcontextprotocol/client@2.5.0':
+    resolution: {integrity: sha512-timRBD/kfCcYsLoo8IVonaNJmMx5HHBe74gpdCqShZwykkW9XyhUXbvO6M6Fq1KYrs3bOnJ8VKw36hji8lSscQ==}
     engines: {node: '>=20'}
 
-  '@modelcontextprotocol/core@2.4.0':
-    resolution: {integrity: sha512-z8QBKqdfXLPzkLQuG4xp8hrVEMm1PZ1IgxMN2sMbJiFiAKOWXnAzogXn2W4aqIBlP1ea6U5yiqVquvUNM1Cj6Q==}
+  '@modelcontextprotocol/core@2.5.0':
+    resolution: {integrity: sha512-rnEcZtyZm/TLb0jmeeHpq4vRGFqUWjwx/6Jrlp3Bd41xAIDD6V27h8E+551bI6NjRIBybN74dUA5rWdKlKeD4A==}
     engines: {node: '>=20'}
 
   '@modelcontextprotocol/node@2.1.2':
@@ -775,8 +797,8 @@ packages:
     peerDependencies:
       '@modelcontextprotocol/server': ^2.4.0
 
-  '@modelcontextprotocol/server@2.4.0':
-    resolution: {integrity: sha512-rgR9yxSaAJ+bcsi/XroT/S2AfPiIWloXAnrdfYSCms9ivVju0ishu/wW0J21Ho6+ZOR1r7RyeRbjiRuF87ix5Q==}
+  '@modelcontextprotocol/server@2.5.0':
+    resolution: {integrity: sha512-+dFfxiExDbgLF9rvHgEHbgXUwtl2aGjHNcnPZpnlakm8CSqGj6a47tOJhHAvyk2dwiwZurvtszEtmfrfn3iI5g==}
     engines: {node: '>=20'}
 
   '@napi-rs/canvas-android-arm64@0.1.80':
@@ -857,6 +879,10 @@ packages:
 
   '@opentelemetry/api@1.10.0':
     resolution: {integrity: sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ==}
+    engines: {node: '>=8.0.0'}
+
+  '@opentelemetry/api@1.9.1':
+    resolution: {integrity: sha512-gLyJlPHPZYdAk1JENA9LeHejZe1Ti77/pTeFm/nMXmQH/HFZlcS/O2XJB+L8fkbrNSqhdtlvjBVjxwUYanNH5Q==}
     engines: {node: '>=8.0.0'}
 
   '@opentelemetry/context-async-hooks@2.12.0':
@@ -1157,8 +1183,8 @@ packages:
     resolution: {integrity: sha512-4Dj6M28JB+oAH8kFkTLUo+a2jwOFkuqb3yucU0CANcRRUbxS0cP0nZYCGjcc3BNXwRIsUVmDGgzawme7zvJHvg==}
     engines: {node: '>=12'}
 
-  argparse@2.0.1:
-    resolution: {integrity: sha512-8+9WqebbFzpX9OR+Wa6O29asIogeRMzcGtAINdpMHHyAg10f05aSFVBbcEqGf/PXw1EjAZ+q2/bEBg3DvurK3Q==}
+  argparse@3.0.5:
+    resolution: {integrity: sha512-U1dXhyJkpza1NJXMyVfCTWtELao3TFxb8BW060AdsHFNCOtfRxPCCB9vQTthvAJJv7WdSX1wFBc6r4/y/zeiyw==}
 
   assertion-error@2.0.1:
     resolution: {integrity: sha512-Izi8RQcffqCeNVgFigKli1ssklIbpHnCYc6AknXGYoB6grJqyeby7jv12JUQgmTAnIDnbck1uxksT4dzN3PWBA==}
@@ -1360,8 +1386,8 @@ packages:
     resolution: {integrity: sha512-EykJT/Q1KjTWctppgIAgfSO0tKVuZUjhgMr17kqTumMl6Afv3EISleU7qZUzoXDFTAHTDC4NOoG/ZxU3EvlMPQ==}
     engines: {node: '>=8'}
 
-  hono@4.13.16:
-    resolution: {integrity: sha512-AOLOEhvrV+iH92xXCnFr/5+3KjPKcI3xP63XJtX5spAnkznPdHijlIsUTpi7/9EhWqrTCekw5c5zh1K+YsVw7A==}
+  hono@4.13.26:
+    resolution: {integrity: sha512-VHFrQfA69ha3J0bpxZ0P0GgoKVv6vMH6kmhYC5jmWfRrDt3z5GspR7UrCSyDAc63reI9VvsfdWvPUXjzNU3xYQ==}
     engines: {node: '>=16.9.0'}
 
   html-escaper@2.0.2:
@@ -1531,8 +1557,8 @@ packages:
     resolution: {integrity: sha512-hXdUTZYIVOt1Ex//jAQi+wTZZpUpwBj/0QsOzqegb3rGMMeJiSEu5xLHnYfBrRV4RH2+OCSOO95Is/7x1WJ4bw==}
     engines: {node: '>=10'}
 
-  mammoth@1.13.0:
-    resolution: {integrity: sha512-2cawcYFcP7ISfXbBcL9lmVgTNWo88v/52ND1gnywHtVT/pX0//puPnf0iMPV9ZgmuvNOE+zkIhDgZ9M2c2dDDg==}
+  mammoth@1.13.1:
+    resolution: {integrity: sha512-DfEUYgI3VP4nJtY8zcW+0+u1yHC2lthlfLYVPDQHQhISwGIqHZiBqIvdMBNOslADb0PHipJG7IvhFe6snZlAuw==}
     engines: {node: '>=12.0.0'}
     hasBin: true
 
@@ -2293,9 +2319,9 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@hono/node-server@2.1.6(hono@4.13.16)':
+  '@hono/node-server@2.1.6(hono@4.13.26)':
     dependencies:
-      hono: 4.13.16
+      hono: 4.13.26
 
   '@img/colour@1.1.0': {}
 
@@ -2421,9 +2447,10 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@modelcontextprotocol/client@2.4.0':
+  '@modelcontextprotocol/client@2.5.0':
     dependencies:
-      '@modelcontextprotocol/core': 2.4.0
+      '@modelcontextprotocol/core': 2.5.0
+      '@opentelemetry/api': 1.9.1
       cross-spawn: 7.1.1
       eventsource: 3.0.7
       eventsource-parser: 3.1.0
@@ -2431,19 +2458,20 @@ snapshots:
       pkce-challenge: 5.0.1
       zod: 4.6.7
 
-  '@modelcontextprotocol/core@2.4.0':
+  '@modelcontextprotocol/core@2.5.0':
     dependencies:
       zod: 4.6.7
 
-  '@modelcontextprotocol/node@2.1.2(@modelcontextprotocol/server@2.4.0)':
+  '@modelcontextprotocol/node@2.1.2(@modelcontextprotocol/server@2.5.0)':
     dependencies:
-      '@hono/node-server': 2.1.6(hono@4.13.16)
-      '@modelcontextprotocol/server': 2.4.0
-      hono: 4.13.16
+      '@hono/node-server': 2.1.6(hono@4.13.26)
+      '@modelcontextprotocol/server': 2.5.0
+      hono: 4.13.26
 
-  '@modelcontextprotocol/server@2.4.0':
+  '@modelcontextprotocol/server@2.5.0':
     dependencies:
-      '@modelcontextprotocol/core': 2.4.0
+      '@modelcontextprotocol/core': 2.5.0
+      '@opentelemetry/api': 1.9.1
       zod: 4.6.7
 
   '@napi-rs/canvas-android-arm64@0.1.80':
@@ -2497,6 +2525,8 @@ snapshots:
     optional: true
 
   '@opentelemetry/api@1.10.0': {}
+
+  '@opentelemetry/api@1.9.1': {}
 
   '@opentelemetry/context-async-hooks@2.12.0(@opentelemetry/api@1.10.0)':
     dependencies:
@@ -2742,7 +2772,7 @@ snapshots:
 
   ansi-styles@6.2.3: {}
 
-  argparse@2.0.1: {}
+  argparse@3.0.5: {}
 
   assertion-error@2.0.1: {}
 
@@ -2938,7 +2968,7 @@ snapshots:
 
   has-flag@4.0.0: {}
 
-  hono@4.13.16: {}
+  hono@4.13.26: {}
 
   html-escaper@2.0.2: {}
 
@@ -3077,10 +3107,10 @@ snapshots:
     dependencies:
       semver: 7.8.6
 
-  mammoth@1.13.0:
+  mammoth@1.13.1:
     dependencies:
       '@xmldom/xmldom': 0.8.15
-      argparse: 2.0.1
+      argparse: 3.0.5
       base64-js: 1.5.1
       dingbat-to-unicode: 1.0.1
       jszip: 3.10.1

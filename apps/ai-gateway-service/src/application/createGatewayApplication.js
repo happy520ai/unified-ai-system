@@ -34,6 +34,7 @@ import { createProviderHealthScorer } from "../providers/providerHealthScorer.js
 import { createProviderDispatchGate } from "../providers/providerDispatchGate.ts";
 import { createExternalEffectGate } from "../external-effects/externalEffectGate.ts";
 import { createUsageLedger } from "../logging/usageLedgerFactory.ts";
+import { createThreeModeUsageStore } from "../governance/threeModeUsageStore.js";
 import { createProviderStatementReconciliationService } from "../billing/providerStatementReconciliationService.ts";
 import { createContentGuardrails } from "../guardrails/contentGuardrails.js";
 import { createLocalKnowledgeService } from "../knowledge/localKnowledgeService.js";
@@ -440,6 +441,19 @@ function createGatewayApplicationInternal(env, fixtureCapability) {
     workforceRoleExecutionProfile = freezeWorkforceRoleExecutionProfile(profileInput);
   }
   const agentExecWorkingDirectory = resolveAgentExecWorkingDirectory(env);
+  const multiInstanceEnabled = readStrictBoolean(
+    env.AI_GATEWAY_MULTI_INSTANCE,
+    false,
+    "AI_GATEWAY_MULTI_INSTANCE",
+  );
+  // The per-user Three Mode ledger is single-host file state. Do not expose
+  // budgeted execution in multi-instance mode until a shared atomic reservation
+  // adapter is configured; the runtime will fail closed without this store.
+  const threeModeUsageStore = multiInstanceEnabled ? null : createThreeModeUsageStore({
+    stateFile: env.AI_GATEWAY_THREE_MODE_USAGE_PATH
+      ? resolve(String(env.AI_GATEWAY_THREE_MODE_USAGE_PATH))
+      : resolve(repoRoot, ".data/governance/three-mode-usage.json"),
+  });
   const localClientFixtureReceiptClosure =
     fixtureCapability === LOCAL_CLIENT_FIXTURE_RECEIPT_CLOSURE_CAPABILITY;
   const parsedLocalClientOnboardingConfiguration = resolveLocalClientOnboardingConfiguration(env);
@@ -1419,6 +1433,7 @@ function createGatewayApplicationInternal(env, fixtureCapability) {
     localClientProviderRuntimeRouter,
     externalEffectGate,
     fiveCapabilityActivationService,
+    threeModeUsageStore,
     gatewayService,
     healthScorer,
     knowledgeInfra,

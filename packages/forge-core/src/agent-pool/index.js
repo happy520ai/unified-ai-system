@@ -212,12 +212,9 @@ export class AgentPoolManager {
       hotTokenBudget: cfg?.memory?.hotTokenBudget ?? 32000,
       warmMaxPerCategory: cfg?.memory?.warmMaxPerCategory ?? 200,
     });
-    this.#s.memoryEngine.load().catch(() => {});
 
     this.#s.costAttribution = new CostAttribution({ persistencePath: cfg?.cost?.persistencePath ?? null });
-    this.#s.costAttribution.load().catch(() => {});
     this.#s.decisionTrace = new DecisionTrace({ persistencePath: cfg?.trace?.persistencePath ?? null });
-    this.#s.decisionTrace.load().catch(() => {});
     this.#s.healthDashboard = new HealthDashboard();
     this.#s.adaptiveScaling = new AdaptiveScaling({
       minWorkers: cfg?.scaling?.minWorkers ?? 1,
@@ -225,11 +222,9 @@ export class AgentPoolManager {
       currentWorkers: this.#s.maxConcurrent,
     });
     this.#s.errorPatternLearner = new ErrorPatternLearner({ persistencePath: cfg?.errors?.persistencePath ?? null });
-    this.#s.errorPatternLearner.load().catch(() => {});
     this.#s.knowledgeGraph = new KnowledgeGraph();
     this.#s.semanticMemory = new SemanticMemory();
     this.#s.promptRegistry = new PromptRegistry({ persistencePath: cfg?.prompts?.persistencePath ?? null });
-    this.#s.promptRegistry.load().catch(() => {});
 
     // P7: Multi-agent review, sandbox, live stream, injection defense
     this.#s.multiAgentReview = new MultiAgentReview();
@@ -251,7 +246,43 @@ export class AgentPoolManager {
       persistencePath: cfg?.crossSession?.persistencePath ?? null,
       maxGlobalEntries: cfg?.crossSession?.maxGlobalEntries ?? 500,
     });
-    this.#s.crossSessionMemory.load().catch(() => {});
+
+    // Restore configured persistence before the pool is allowed to process work.
+    // Optional stores are not loaded when no path is configured; configured load
+    // failures are retained as a startup barrier instead of being silently ignored.
+    const persistenceLoads = [
+      { name: 'memory', configured: Boolean(cfg?.memory?.persistencePath), load: () => this.#s.memoryEngine.load() },
+      { name: 'costAttribution', configured: Boolean(cfg?.cost?.persistencePath), load: () => this.#s.costAttribution.load() },
+      { name: 'decisionTrace', configured: Boolean(cfg?.trace?.persistencePath), load: () => this.#s.decisionTrace.load() },
+      { name: 'errorPatterns', configured: Boolean(cfg?.errors?.persistencePath), load: () => this.#s.errorPatternLearner.load() },
+      { name: 'promptRegistry', configured: Boolean(cfg?.prompts?.persistencePath), load: () => this.#s.promptRegistry.load() },
+      { name: 'crossSessionMemory', configured: Boolean(cfg?.crossSession?.persistencePath), load: () => this.#s.crossSessionMemory.load() },
+    ].filter((entry) => entry.configured);
+    this.#s.persistenceLoadState = {
+      status: persistenceLoads.length > 0 ? 'loading' : 'ready',
+      modules: persistenceLoads.map((entry) => entry.name),
+      failed: [],
+    };
+    this.#s.persistenceReady = Promise.all(persistenceLoads.map(async (entry) => {
+      try {
+        await entry.load();
+        return { name: entry.name, ok: true };
+      } catch (error) {
+        return {
+          name: entry.name,
+          ok: false,
+          code: typeof error?.code === 'string' ? error.code : error?.name || 'LOAD_FAILED',
+        };
+      }
+    })).then((results) => {
+      const failed = results.filter((result) => !result.ok);
+      this.#s.persistenceLoadState = {
+        status: failed.length > 0 ? 'failed' : 'ready',
+        modules: persistenceLoads.map((entry) => entry.name),
+        failed: failed.map(({ name, code }) => ({ name, code })),
+      };
+      return failed.length === 0;
+    });
     this.#s.configHub = new UnifiedConfigHub({
       defaults: cfg?.configHub?.defaults ?? {},
       envPrefix: cfg?.configHub?.envPrefix ?? 'FORGE_',
@@ -292,7 +323,23 @@ export class AgentPoolManager {
       const status = this.#s.budget.getStatus?.() || {};
       return { status: status.exceeded ? 'critical' : 'healthy', details: { exceeded: status.exceeded || false, reason: status.reason } };
     }, [
-      { condition: 'critical', action: HealingAction.ALERT, priority: 1, handler: () => {} },
+      {
+        condition: 'critical',
+        action: HealingAction.ALERT,
+        priority: 1,
+        handler: () => {
+          const status = this.#s.budget?.getStatus?.() || {};
+          const alert = {
+            module: 'budgetTracker',
+            severity: 'critical',
+            message: `Forge budget limit exceeded${status.reason ? ` (${status.reason})` : ''}.`,
+            details: { reason: status.reason ?? null },
+            timestamp: Date.now(),
+          };
+          this.#s.healthDashboard.addAlert('critical', alert.module, alert.message);
+          this.#s.eventEmitter.emit('self_healing_alert', alert);
+        },
+      },
     ]);
     this.#s.selfHealing.registerModule('taskQueue', async () => {
       const overloaded = this.#s.queue.length >= this.#s.maxConcurrent * 10;
@@ -307,7 +354,22 @@ export class AgentPoolManager {
       const busy = this.#s.activeWorkers.size > this.#s.maxConcurrent;
       return { status: overloaded ? 'critical' : (busy ? 'degraded' : 'healthy'), details: { active: this.#s.activeWorkers.size, maxConcurrent: this.#s.maxConcurrent } };
     }, [
-      { condition: 'degraded', action: HealingAction.ALERT, priority: 1, handler: () => {} },
+      {
+        condition: 'degraded',
+        action: HealingAction.ALERT,
+        priority: 1,
+        handler: () => {
+          const alert = {
+            module: 'activeWorkers',
+            severity: 'warning',
+            message: `Forge active worker count exceeded the configured concurrency of ${this.#s.maxConcurrent}.`,
+            details: { active: this.#s.activeWorkers.size, maxConcurrent: this.#s.maxConcurrent },
+            timestamp: Date.now(),
+          };
+          this.#s.healthDashboard.addAlert('warning', alert.module, alert.message);
+          this.#s.eventEmitter.emit('self_healing_alert', alert);
+        },
+      },
       { condition: 'critical', action: HealingAction.RESTART, priority: 1, handler: () => { this.#s.activeWorkers.clear(); } },
     ]);
     this.#s.selfHealing.start();
@@ -339,12 +401,28 @@ export class AgentPoolManager {
 
   // ── Public API: thin delegation wrappers ──
 
+  #ensurePersistenceReady() {
+    if (!this.#s.persistenceReady) return null;
+    return this.#s.persistenceReady.then((ready) => {
+      if (ready) return;
+      const error = new Error('Forge persistence failed to load; startup is blocked.');
+      error.code = 'FORGE_PERSISTENCE_LOAD_FAILED';
+      error.category = 'persistence';
+      error.details = this.#s.persistenceLoadState;
+      throw error;
+    });
+  }
+
   async submitGoal(goalId, userId, opts) {
+    const persistenceReady = this.#ensurePersistenceReady();
+    if (persistenceReady) await persistenceReady;
     return _submitGoal(this.#s, goalId, userId, opts || {}, () => this.#processQueue());
   }
 
   /** @returns {Promise<{goalId:string,status:'queued',completion:Promise<import('./constants.js').GovernedChunkOutcome>}>} */
   async enqueueGovernedGoal(goalId, userId, mode = 'submit') {
+    const persistenceReady = this.#ensurePersistenceReady();
+    if (persistenceReady) await persistenceReady;
     return _enqueueGovernedGoal(this.#s, goalId, userId, mode, () => this.#processQueue());
   }
 
@@ -354,6 +432,8 @@ export class AgentPoolManager {
 
   async start() {
     if (this.#s.shuttingDown) throw governedPoolError('SHUTTING_DOWN');
+    const persistenceReady = this.#ensurePersistenceReady();
+    if (persistenceReady) await persistenceReady;
     await this.#processQueue();
     return this.getStatus();
   }
@@ -422,6 +502,8 @@ export class AgentPoolManager {
   }
 
   async recoverInterruptedGoals(userId = 'system') {
+    const persistenceReady = this.#ensurePersistenceReady();
+    if (persistenceReady) await persistenceReady;
     if (this.#s.governedChunkExecutor) return _recoverGovernedGoals(this.#s, (goalId, owner) => this.enqueueGovernedGoal(goalId, owner, 'resume'));
     return _recoverInterruptedGoals(this.#s, userId, (gid, uid) => this.resumeGoal(gid, uid));
   }

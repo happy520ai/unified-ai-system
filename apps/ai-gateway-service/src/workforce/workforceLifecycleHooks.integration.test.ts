@@ -90,11 +90,19 @@ it("enforces actual HTTP identity, stable input, and forged-handler boundaries o
   expect((await server.send("/workforce/plans/" + initial.data.data.planId)).data.data.taskPackage.hookAudit).toEqual(audit);
   await expect(server.app.workforceService.getPlan(initial.data.data.planId, "other-tenant")).rejects.toMatchObject({ code: "WORKFORCE_PLAN_NOT_FOUND" });
   const localBody = { goal: "Run local deterministic template roles", operationId: "local-plan-once" };
+  const localRunLog = vi.spyOn(console, "error").mockImplementation(() => {});
   const local = await server.send("/workforce/run-local", localBody);
   expect(local.status, JSON.stringify(local.data)).toBe(200);
+  expect(local.data.data).toMatchObject({ status: "ready", executionStatus: "simulated", completionVerified: false });
+  expect(local.data.data.taskQueue.every((task: any) => task.status === "simulated" && task.completionVerified === false)).toBe(true);
   expect(readPlanHookAudit(local.data.data.hookAudit).receipts.map(r => r.event)).toEqual(["beforePlan", "afterPlan"]);
   const localAgain = await server.send("/workforce/run-local", localBody);
   expect(localAgain.status, JSON.stringify(localAgain.data)).toBe(200);
-  expect(localAgain.data.data).toMatchObject({ planId: local.data.data.planId, hookReplayed: true, providerCallsMade: false });
+  expect(localAgain.data.data).toMatchObject({ planId: local.data.data.planId, hookReplayed: true, providerCallsMade: false,
+    executionStatus: "simulated", completionVerified: false });
   expect(localAgain.data.data.hookAudit).toEqual(local.data.data.hookAudit);
+  const localRunEvents = localRunLog.mock.calls.map(([line]) => {
+    try { return JSON.parse(String(line)).event; } catch { return null; }
+  }).filter(event => event === "workforce_real_local_run_completed" || event === "workforce_real_local_run_not_completed");
+  expect(localRunEvents).toEqual(["workforce_real_local_run_not_completed", "workforce_real_local_run_not_completed"]);
 });

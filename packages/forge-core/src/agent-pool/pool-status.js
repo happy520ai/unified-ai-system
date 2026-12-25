@@ -68,6 +68,7 @@ export function getStatus(s, self) {
     deadLetterQueue: s.deadLetterQueue?.getStatus() || null,
     progress: s.progressEstimator?.getStatus() || null,
     memory: s.memoryEngine?.getStatus() || null,
+    persistence: s.persistenceLoadState ? { ...s.persistenceLoadState, failed: s.persistenceLoadState.failed.map((entry) => ({ ...entry })) } : null,
     health: s.healthDashboard?.getStatus() || null,
     costAttribution: s.costAttribution?.getStatus() || null,
     adaptiveScaling: s.adaptiveScaling?.getStatus() || null,

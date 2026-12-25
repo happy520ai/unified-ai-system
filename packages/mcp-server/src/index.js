@@ -45,7 +45,8 @@ async function shutdown(exitCode = 0) {
   try {
     await handle?.close();
   } finally {
-    await runtime?.stop();
+    const activeRuntime = runtime ?? await runtimePromise?.catch(() => null);
+    await activeRuntime?.stop();
   }
 }
 
@@ -62,7 +63,10 @@ function shutdownFromSignal(signal) {
 }
 
 function ensureRuntime() {
-  runtimePromise ??= createGatewayRuntime();
+  runtimePromise ??= createGatewayRuntime().then((createdRuntime) => {
+    runtime = createdRuntime;
+    return createdRuntime;
+  });
   return runtimePromise;
 }
 

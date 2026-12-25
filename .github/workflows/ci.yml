@@ -210,11 +210,20 @@ jobs:
           path: coverage/
           retention-days: 30
 
+      - name: Verify PostgreSQL integration manifest
+        run: |
+          node --test tools/check-postgres-integration-manifest.test.mjs
+          node tools/check-postgres-integration-manifest.mjs
+
       - name: PostgreSQL distributed state integration
         env:
           AI_GATEWAY_TEST_POSTGRES_URL: postgresql://gateway_test:gateway_test_password@127.0.0.1:5432/gateway_test
+          AI_GATEWAY_TEST_MAX_WORKERS: "1"
+          AI_GATEWAY_TEST_POSTGRES_STATEMENT_TIMEOUT_MS: "30000"
+          AI_GATEWAY_TEST_POSTGRES_TEST_TIMEOUT_MS: "60000"
         run: >-
-          pnpm exec vitest run
+          pnpm exec vitest run --maxWorkers=1
+          apps/ai-gateway-service/src/agent-governance/postgresAgentRegistry.postgres.integration.test.ts
           apps/ai-gateway-service/src/http/idempotencyCoordinator.postgres.integration.test.ts
           apps/ai-gateway-service/src/providers/providerDispatchGate.postgres.integration.test.ts
           apps/ai-gateway-service/src/external-effects/externalEffectGate.postgres.integration.test.ts

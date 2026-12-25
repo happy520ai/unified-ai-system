@@ -1483,19 +1483,19 @@
     },
     {
       "id": "F-079",
-      "name": "本机一次性 Postgres 测试夹具（免凭据 / 按次建库 / 连跑两次判定）",
-      "description": "免凭据、免授权、可完全回收的本机一次性 Postgres 实例：在仓库外目录 initdb 一个 trust 认证 cluster、监听非默认端口、按次新建并 DROP 测试库、跑完停机并断言端口已释放。用途：证明「矩阵里 20 条 postgres 用例被跳过」不是代码缺陷也不是缺环境，只是矩阵那条腿的 spawn 没拿到连接地址变量。边界（如实声明）：它测的是矩阵外直跑这 13 个文件，不声称矩阵内 skipped 已归零；URL 里没有口令，也不读取/打印任何既有凭据；开发用 5432 实例全程不碰。弱验证：夹具自身没有「已知假」标定臂（它的拒绝分支只在解析失败与 spawn 失败两处实测开火过），这一条记为未覆盖。",
+      "name": "本机一次性 PostgreSQL 测试夹具（免凭据 / 每轮新 cluster / 串行运行）",
+      "description": "免凭据的一次性本机 PostgreSQL fixture runner：每轮在仓库外新建独立 trust cluster（WSL 使用 /dev/shm tmpfs），仅监听 loopback 非 5432 端口，使用该 cluster 新建的默认 postgres 数据库串行运行已发现的 PostgreSQL integration suites；每轮结束停机、验证端口释放并删除整个 cluster。每轮独立初始化和删除比复用数据库更强，不声称跨主机 HA 或 PG17 parity。最新双轮 WSL Ubuntu-Rattle PostgreSQL 14 实跑（2026-12-24T20:56Z 起）：两轮均为 13/13 文件、26/26 测试通过；两轮均 fresh cluster，端口释放和 cluster 目录删除均为 true。5432 开发数据库未使用；不读取或打印既有凭据。原始运行日志按 prereg 命令生成到本机 .pm/t320-postgres-fixture.log，日志不作为公共源文件跟踪。",
       "module": ".pm 验证仪器",
       "entry_files": [
         ".pm/t320-postgres-fixture.mjs",
         ".pm/t320-postgres-fixture-prereg.md"
       ],
       "test_files": [
-        ".pm/t320-postgres-fixture.log"
+        "tools/postgres-fixture.test.mjs"
       ],
       "status": "implemented",
       "created": "2026-09-24T11:09:12.633Z",
-      "updated": "2026-09-24T11:09:12.633Z"
+      "updated": "2026-12-24T14:14:25Z"
     },
     {
       "id": "F-080",

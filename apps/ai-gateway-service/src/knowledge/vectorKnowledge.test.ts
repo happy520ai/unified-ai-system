@@ -88,6 +88,7 @@ describe("vector retrieval mode", () => {
     expect(result.chunks[0].document.documentId).toBe("vec-1");
     expect(result.chunks[0].score).toBeGreaterThan(0);
     expect(result.chunks[0].vector.embeddingId).toBe("deterministic-hash-v1");
+    expect(result.metadata.embedding).toBe("deterministic-hash-v1");
   });
 
   it("never leaks another tenant's documents through vector results", async () => {
@@ -110,6 +111,54 @@ describe("vector retrieval mode", () => {
 
     const keyword = await service.retrieve({ query: "defect report template", mode: "keyword" }, { tenantScopeIdentity: TENANT_A });
     expect(keyword.mode).toBe("keyword");
+  });
+
+  it("falls back to keyword retrieval and reports degradation when vector query fails", async () => {
+    const store = createFakeVectorStore();
+    const service = createVectorService({ store });
+    service.loadDocuments({
+      sourceId: "vector-docs",
+      documents: [{ documentId: "vec-1", title: "Quantum computing overview", text: "Quantum computing uses qubits and superposition for computation." }],
+    }, { tenantScopeIdentity: TENANT_A });
+    store.query = () => {
+      throw new Error("VECTOR_STORE_UNAVAILABLE");
+    };
+
+    const result = await service.retrieve(
+      { query: "quantum qubits", mode: "vector", topK: 1 },
+      { tenantScopeIdentity: TENANT_A },
+    );
+
+    expect(result.mode).toBe("keyword");
+    expect(result.chunks[0].document.documentId).toBe("vec-1");
+    expect(result.metadata).toMatchObject({
+      requestedMode: "vector",
+      actualMode: "keyword",
+      degraded: true,
+      degradationReason: "vector_retrieval_failed",
+      embedding: "not-configured",
+    });
+  });
+
+  it("falls back to keyword retrieval when vector upsert fails", async () => {
+    const store = createFakeVectorStore();
+    store.upsertDocuments = () => {
+      throw new Error("VECTOR_WRITE_UNAVAILABLE");
+    };
+    const service = createVectorService({ store });
+    service.loadDocuments({
+      sourceId: "vector-docs",
+      documents: [{ documentId: "vec-1", title: "Quantum computing overview", text: "Quantum computing uses qubits and superposition for computation." }],
+    }, { tenantScopeIdentity: TENANT_A });
+
+    const result = await service.retrieve(
+      { query: "quantum qubits", mode: "vector", topK: 1 },
+      { tenantScopeIdentity: TENANT_A },
+    );
+
+    expect(result.mode).toBe("keyword");
+    expect(result.chunks[0].document.documentId).toBe("vec-1");
+    expect(result.metadata.degradationReason).toBe("vector_retrieval_failed");
   });
 
   it("does not activate an ungoverned HTTP embedding sink from environment credentials", () => {

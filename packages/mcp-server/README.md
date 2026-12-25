@@ -40,8 +40,8 @@ the connected Gateway enables that control plane. The chat tool checks the gatew
 state before every request and fails closed unless `realProviderEnabled` is
 exactly `false` and the response proves `executionMode: "fake"`.
 
-The source build exposes sixteen tools, including the four Agent Governance
-lifecycle tools and the provider-free `gateway_prompt_enhance` preview. Published
+The source build exposes fifteen tools, including the three Agent Governance
+inspection tools and the provider-free `gateway_prompt_enhance` preview. Published
 images expose the tool set shipped by their pinned tag.
 
 ## Run From Source
@@ -67,7 +67,7 @@ pnpm mcp:http
 
 The MCP endpoint is `http://127.0.0.1:3210/mcp`. It listens on loopback by
 default, validates `Host` and `Origin`, starts the same fake-provider gateway,
-and exposes the same sixteen source-build tools as stdio. Point any MCP Streamable HTTP client
+and exposes the same fifteen source-build tools as stdio. Point any MCP Streamable HTTP client
 at that URL.
 
 For a local token-protected endpoint, set `MCP_HTTP_AUTH_TOKEN` and send it as
@@ -94,7 +94,7 @@ pnpm mcp:http
 The built-in Bearer token is a bounded self-hosting control, not an OAuth
 authorization server. Terminate TLS at a trusted reverse proxy and use a
 dedicated identity layer before exposing the endpoint to untrusted networks.
-The published `v0.5.0` container remains stdio-only; the HTTP command above is
+The published `v0.8.0` container remains stdio-only; the HTTP command above is
 source-build functionality until a later release publishes it.
 
 ## Add To Codex With Docker

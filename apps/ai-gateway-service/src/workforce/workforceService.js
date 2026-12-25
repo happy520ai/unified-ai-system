@@ -60,11 +60,18 @@ export function createWorkforceService(options = {}) {
 
       const result = await executeAllRolesWithLLM(goal, context, providerAdapter, llmOptions);
 
+      const executionStatus = result.llmDriven && result.llmStats?.fallbackCalls === 0
+        ? "provider-analysis-unverified"
+        : "simulated";
       return {
         phase: WORKFORCE_PHASE,
-        status: "completed",
         goal,
         ...result,
+        status: "unverified",
+        executionStatus,
+        completionVerified: false,
+        verificationReason: "Role analysis has no verified project artifact or state completion evidence.",
+        completedAt: null,
         safety: createSafetySummary(),
       };
     },

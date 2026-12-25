@@ -106,6 +106,9 @@ docs/star-growth-publish-output.md
 !/.pm/governance.json
 !/.pm/features.json
 !/.pm/decisions/
+# F-079 is a reproducible public verification instrument; keep its source and preregistration contract trackable.
+!/.pm/t320-postgres-fixture.mjs
+!/.pm/t320-postgres-fixture-prereg.md
 /PROJECT.md
 /.zcodeignore
 /.workbuddy-ai/

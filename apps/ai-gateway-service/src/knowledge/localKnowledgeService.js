@@ -103,7 +103,7 @@ export function createLocalKnowledgeService(options = {}) {
   // Best-effort vector upsert: embedding failures must never break loads.
   // 支持同步（确定性）与异步（HTTP 真实嵌入）两种 provider。
   async function upsertVectorsFor(documentsToEmbed, tenantScopeKey) {
-    if (!vectorEnabled || !vectorStoreReady || !embeddingProvider) return;
+    if (!vectorEnabled || !vectorStoreReady || !embeddingProvider) return true;
     try {
       const texts = documentsToEmbed.map(
         (document) => `${document.title ?? ""}\n${document.text ?? ""}`,
@@ -123,8 +123,10 @@ export function createLocalKnowledgeService(options = {}) {
           embeddedDocumentKeys.add(`${tenantScopeKey}:${toDocumentKey(document)}`);
         }
       }
+      return true;
     } catch {
       // 向量写回失败仅降级为关键词检索。
+      return false;
     }
   }
 
@@ -327,69 +329,73 @@ export function createLocalKnowledgeService(options = {}) {
       }
 
       let chunks;
+      let actualMode = mode;
+      let degradationReason = null;
       if (mode === "vector") {
-        // 懒嵌入：把尚未入向量库的可见文档按归属域（system/租户）分组写入。
-        const pendingByScope = new Map();
-        for (const document of candidates) {
-          const ownerScope = vectorOwnerScope(document);
-          const embeddedKey = `${ownerScope}:${toDocumentKey(document)}`;
-          if (embeddedDocumentKeys.has(embeddedKey)) continue;
-          const bucket = pendingByScope.get(ownerScope) ?? [];
-          bucket.push(document);
-          pendingByScope.set(ownerScope, bucket);
-        }
-        for (const [scope, pendingDocuments] of pendingByScope) {
-          await upsertVectorsFor(pendingDocuments, scope);
-        }
+        try {
+          // 懒嵌入：把尚未入向量库的可见文档按归属域（system/租户）分组写入。
+          const pendingByScope = new Map();
+          for (const document of candidates) {
+            const ownerScope = vectorOwnerScope(document);
+            const embeddedKey = `${ownerScope}:${toDocumentKey(document)}`;
+            if (embeddedDocumentKeys.has(embeddedKey)) continue;
+            const bucket = pendingByScope.get(ownerScope) ?? [];
+            bucket.push(document);
+            pendingByScope.set(ownerScope, bucket);
+          }
+          for (const [scope, pendingDocuments] of pendingByScope) {
+            const upserted = await upsertVectorsFor(pendingDocuments, scope);
+            if (!upserted) throw new Error("VECTOR_UPSERT_FAILED");
+          }
 
-        const [queryEmbedding] = await embedMany(embeddingProvider, [query]);
-        const visibleVectorIds = candidates.map(document => `kv:${vectorOwnerScope(document)}:${toDocumentKey(document)}`);
-        const rawResults = vectorStore.query(queryEmbedding, {
-          topK: Math.max(topK * 3, topK),
-          documentIds: visibleVectorIds,
-          ...(sourceIds ? { sourceIds: [...sourceIds] } : {}),
-        });
-        // 租户安全：向量结果必须落在当前可见文档白名单内。
-        const allowedByKey = new Map(
-          candidates.map((document) => [`kv:${vectorOwnerScope(document)}:${toDocumentKey(document)}`, document]),
-        );
-        chunks = rawResults
-          .filter((result) => allowedByKey.has(result.documentId))
-          .map((result) => {
-            const document = allowedByKey.get(result.documentId);
-            const chunk = toScoredChunk(document, { normalizedQuery, queryTerms });
-            return {
+          const [queryEmbedding] = await embedMany(embeddingProvider, [query]);
+          const visibleVectorIds = candidates.map(document => `kv:${vectorOwnerScope(document)}:${toDocumentKey(document)}`);
+          const rawResults = vectorStore.query(queryEmbedding, {
+            topK: Math.max(topK * 3, topK),
+            documentIds: visibleVectorIds,
+            ...(sourceIds ? { sourceIds: [...sourceIds] } : {}),
+          });
+          // 租户安全：向量结果必须落在当前可见文档白名单内。
+          const allowedByKey = new Map(
+            candidates.map((document) => [`kv:${vectorOwnerScope(document)}:${toDocumentKey(document)}`, document]),
+          );
+          chunks = rawResults
+            .filter((result) => allowedByKey.has(result.documentId))
+            .map((result) => {
+              const document = allowedByKey.get(result.documentId);
+              const chunk = toScoredChunk(document, { normalizedQuery, queryTerms });
+              return {
+                ...chunk,
+                score: Number(result.score.toFixed(4)),
+                vector: {
+                  embeddingId: embeddingProvider.id,
+                  cosineSimilarity: result.score,
+                },
+              };
+            })
+            .filter((chunk) => chunk.score > minScore)
+            .sort((a, b) => b.score - a.score)
+            .slice(0, topK)
+            .map((chunk, index) => ({
               ...chunk,
-              score: Number(result.score.toFixed(4)),
-              vector: {
-                embeddingId: embeddingProvider.id,
-                cosineSimilarity: result.score,
-              },
-            };
-          })
-          .filter((chunk) => chunk.score > minScore)
-          .sort((a, b) => b.score - a.score)
-          .slice(0, topK)
-          .map((chunk, index) => ({
-            ...chunk,
-            rank: index + 1,
-          }));
+              rank: index + 1,
+            }));
+        } catch {
+          // Vector stores and embedding providers are optional augmentations. A
+          // failed vector operation must return the deterministic keyword result,
+          // not an empty response or a misleading vector result.
+          actualMode = "keyword";
+          degradationReason = "vector_retrieval_failed";
+          chunks = rankKeywordCandidates(candidates, normalizedQuery, queryTerms, topK, minScore);
+        }
       } else {
-        chunks = candidates
-          .map((document) => toScoredChunk(document, { normalizedQuery, queryTerms }))
-          .filter((chunk) => chunk.score > minScore)
-          .sort(compareChunks)
-          .slice(0, topK)
-          .map((chunk, index) => ({
-            ...chunk,
-            rank: index + 1,
-          }));
+        chunks = rankKeywordCandidates(candidates, normalizedQuery, queryTerms, topK, minScore);
       }
 
       const result = {
         query,
         normalizedQuery,
-        mode,
+        mode: actualMode,
         chunks,
         topHit: chunks[0] ?? null,
         topChunk: chunks[0] ?? null,
@@ -398,13 +404,18 @@ export function createLocalKnowledgeService(options = {}) {
         metadata: {
           phase,
           storage: persistence.storageLabel,
-          embedding: "not-configured",
+          embedding: actualMode === "vector" ? (embeddingProvider?.id ?? "not-configured") : "not-configured",
           persistence: createScopedPersistenceStatus(persistence.getStatus(), visibleUserCount),
           queryNormalization: "unicode-nfkc-lowercase-collapse",
           ranking: "weighted-keyword-v2",
           snippet: "first-match-window",
           stopwordsApplied: true,
           requestedMode: mode,
+          ...(actualMode !== mode ? {
+            actualMode,
+            degraded: true,
+            degradationReason,
+          } : {}),
           sourceFilterApplied: Boolean(sourceIds),
           candidateCount: candidates.length,
           resultCount: chunks.length,
@@ -452,6 +463,18 @@ export function createLocalKnowledgeService(options = {}) {
       finally { if (!options.vectorStore) vectorStore?.close?.(); }
     },
   };
+}
+
+function rankKeywordCandidates(candidates, normalizedQuery, queryTerms, topK, minScore) {
+  return candidates
+    .map((document) => toScoredChunk(document, { normalizedQuery, queryTerms }))
+    .filter((chunk) => chunk.score > minScore)
+    .sort(compareChunks)
+    .slice(0, topK)
+    .map((chunk, index) => ({
+      ...chunk,
+      rank: index + 1,
+    }));
 }
 
 function normalizeDocuments(documents) {

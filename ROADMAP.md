@@ -9,29 +9,29 @@ This roadmap describes direction, not a promise of dates. Items move forward
 when implementation, tests, documentation, and relevant independent evidence
 support them.
 
-## Now: v0.7.0 — Focus, Console, External Evidence
+## Now: v0.8.0 — Core maintenance and evidence boundaries
 
-v0.7.0 is a deliberately narrow release. It accepts no new capability
-surface; it closes what v0.6.0 already promises and removes friction for
-evaluators:
+v0.8.0 is the current release line. It keeps the public gateway surface stable,
+strengthens deterministic governance, and records evidence limits rather than
+promoting preview or owner-gated capabilities to product claims:
 
-1. **Operations overview API** at `GET /api/overview` — a compact JSON
-   snapshot (provider mode, health, readiness, request stats, circuit
-   state) for CLI and dashboard tooling. The gateway stays terminal-first:
-   no browser console page is served, because the public-clone gate pins
-   `GET /ui` and `GET /console` to 404 (see Not Doing).
-2. **Close the v0.6.0 self-declared release gates** for the local client
-   intelligence gateway: real-client atomic receipt certification and the
-   PostgreSQL mode for route-plan/claim/feedback/outbox state.
-3. **Honest naming**: the opt-in cache similarity layer and the embedding
-   provider are described as lexical/approximate, not semantic, unless a
-   real semantic model is attached via the HTTP embedding hook.
-4. **Independent verification on-ramps**: an external audit kit, CI
-   dependency vulnerability scanning, published SBOM artifacts, and private
-   vulnerability reporting.
+1. **Operations overview API** at `GET /api/overview` — a compact JSON snapshot
+   behind `dashboard:read`; the gateway remains terminal-first and does not serve
+   a browser console page.
+2. **Governed provider and state paths** — virtual-key accounting, Responses
+   ownership, local-first knowledge retrieval, MCP allow-lists, and PostgreSQL
+   state modes are validated by focused tests and repository gates.
+3. **Honest approximation boundaries** — the default cache similarity layer and
+   deterministic embedding provider are lexical/approximate unless a governed
+   external embedding operation is explicitly attached.
+4. **Independent verification on-ramps** — dependency scanning, SBOM/provenance
+   checks, public-clone checks, and protocol/client evidence tooling are part of
+   the release gates.
 
-Anything not on this list waits. New top-level capability directories are
-frozen until v0.7.0 ships.
+The remaining local-client receipt certification, real Windows deployment,
+PostgreSQL production topology, external runner authorization, real-provider
+quality, and soak evidence are explicitly evidence or owner gates. They must not
+be represented as complete by local fake-provider tests.
 
 ## Repository Focus Boundaries
 
@@ -50,9 +50,10 @@ If a labs package still has no gateway-runtime import by v0.8.0, moving it
 out of this repository is the default decision (owner call, separate PR,
 per the subtraction ledger discipline).
 
-Zero-reference dependencies were pruned from the gateway manifest
-(`im-connector-*`); `shared-sdk` stays because test code imports it. Do not
-reintroduce pruned packages without a source import.
+IM connector packages remain explicit workspace dependencies because the
+current gateway runtime imports them. Remove or split them only through a
+separate ownership decision that updates the runtime imports, workspace graph,
+and release evidence together.
 
 ## Not Doing
 
@@ -74,12 +75,12 @@ drifting in:
 
 ## Next: A Dependable Developer Platform
 
-- Stabilize and document the public HTTP and SDK contracts
-- Expand the MCP contract beyond the current safe inspection preview
-- Expand CLI and TUI coverage for agents, knowledge, routing, and approvals
-- Make provider adapters easier to add, test, and distribute
+- Maintain and version the public HTTP and SDK contracts
+- Expand the MCP contract only when durable approval/idempotency evidence exists
+- Continue CLI and TUI coverage for agents, knowledge, routing, and approvals
+- Keep provider adapters bounded by the governed operation lifecycle
 - Publish focused examples for routing, agents, RAG, approvals, and evaluation
-- Add durable workflow state and clearer recovery semantics
+- Extend durable workflow recovery only with cross-process evidence
 - Expand deployment guidance, telemetry, and operational diagnostics
 - Establish repeatable external evaluation packages and independent review
 
