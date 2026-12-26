@@ -14,7 +14,7 @@
     "./http": "./src/http.js"
   },
   "dependencies": {
-    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/node": "2.1.3",
     "@modelcontextprotocol/server": "2.4.0",
     "@unified-ai-system/shared-sdk": "workspace:*",
     "zod": "4.6.7"
