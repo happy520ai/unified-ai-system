@@ -378,9 +378,16 @@ jobs:
             cat .tmp/quality-trend-incident-bundle.md >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      - name: Refresh language policy expiry before quality evidence assertion
+        if: always()
+        run: |
+          set -o pipefail
+          node ./tools/language-policy-expiry-report.mjs --json --warn-within-days 30 2>&1 | tee .tmp/language-policy-expiry.json
+
       - name: Assert required quality evidence artifacts
         if: always()
         run: |
+          set -o pipefail
           node ./tools/assert-quality-evidence-artifacts.mjs \
             --config tools/quality-evidence-assertions.ci.json \
             --json \

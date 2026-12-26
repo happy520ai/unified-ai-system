@@ -304,7 +304,7 @@ async function main() {
   const options = parseArgs(process.argv.slice(2));
   if (options.selfTest) { await selfTest(); return; }
   const report = await runFixture(options);
-  if (!report.portReleased || !report.dataDirRemoved) process.exitCode = 1;
+  if (report.runs.some((run) => !run.portReleased || !run.dataDirRemoved)) process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

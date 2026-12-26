@@ -153,6 +153,7 @@ export function createStdioTransport(config) {
           });
 
           process.on("exit", (code) => {
+            if (_forceKillTimer) { clearTimeout(_forceKillTimer); _forceKillTimer = null; }
             connected = false;
             emitter.emit("disconnect", { code });
           });
@@ -196,6 +197,7 @@ export function createStdioTransport(config) {
           }
           _forceKillTimer = null;
         }, 5000);
+        _forceKillTimer.unref?.();
       }
       connected = false;
     },

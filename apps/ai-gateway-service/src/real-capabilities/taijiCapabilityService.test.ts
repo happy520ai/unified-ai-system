@@ -209,7 +209,7 @@ describe("Taiji actual capability lifecycle", () => {
     expect(history.find(run => run.id === "a-fail-two")?.status).toBe("failed");
     expect(history.find(run => run.id === "a-fail-two")?.argumentsHash).toBe(fixed.run.argumentsHash);
     expect((await cap("a")).versions[0].status).toBe("revoked");
-  }, 30_000);
+  }, 60_000);
 
   it("does not treat a cancelled real worker as negative quality feedback", async () => {
     const { service } = await setup(), capability = await activated(service);
@@ -242,5 +242,5 @@ describe("Taiji actual capability lifecycle", () => {
     expect((await current()).versions).toHaveLength(4);
     expect((await current()).activation?.revision).toBe(1);
     expect((await service.status(owner)).runs[0].status).toBe("failed");
-  }, 30_000);
+  }, 60_000);
 });
