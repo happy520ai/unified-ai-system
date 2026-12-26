@@ -229,6 +229,31 @@ describe("mcp gateway governance", () => {
     }));
   });
 
+  it("fails closed when denied or failed calls cannot be audited", async () => {
+    const audit = vi.fn(async () => {
+      throw new Error("audit store unavailable");
+    });
+    const deniedClient = createFakeClient([{ name: "get_forecast" }]);
+    const deniedService = createMcpGatewayService({
+      upstreams: [{ config: httpConfig({ allowedTools: undefined }), client: deniedClient }],
+      recordAudit: audit,
+    });
+
+    await expect(deniedService.callTool(TENANT, { server: "weather", tool: "get_forecast" }))
+      .rejects.toMatchObject({ code: "MCP_AUDIT_UNAVAILABLE", statusCode: 503 });
+    expect(deniedClient.callTool).not.toHaveBeenCalled();
+
+    const failedClient = createFakeClient([{ name: "get_forecast" }]);
+    failedClient.callTool.mockRejectedValueOnce(new Error("upstream unavailable"));
+    const failedService = createMcpGatewayService({
+      upstreams: [{ config: httpConfig(), client: failedClient }],
+      recordAudit: audit,
+    });
+
+    await expect(failedService.callTool(TENANT, { server: "weather", tool: "get_forecast" }))
+      .rejects.toMatchObject({ code: "MCP_AUDIT_UNAVAILABLE", statusCode: 503 });
+  });
+
   it("caps argument and result sizes", async () => {
     const hugeClient = {
       ...createFakeClient([{ name: "get_forecast" }]),
@@ -425,6 +450,10 @@ describe("http mcp upstream client", () => {
       if (body.method === "initialize") {
         return respond({ jsonrpc: "2.0", id: body.id, result: { protocolVersion: "2025-06-18", capabilities: {} } }, "sess-1");
       }
+      if (body.method === "notifications/initialized") {
+        expect(body.id).toBeUndefined();
+        return { ok: true, status: 202, headers: {}, text: async () => "" };
+      }
       if (body.method === "tools/list") {
         // SSE-framed response to exercise the event-stream parser.
         return respondSse(`event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: body.id, result: { tools: [{ name: "get_forecast" }] } })}\n\n`);
@@ -445,17 +474,64 @@ describe("http mcp upstream client", () => {
     expect(requests[0].url).toBe("https://mcp.example.com/mcp");
   });
 
-  it("maps non-OK responses to upstream error codes", async () => {
+  it("rejects a wrong JSON-RPC response id instead of using an unrelated message", async () => {
+    const fetchImpl = vi.fn(async (_url: string, init: Record<string, unknown>) => {
+      const body = JSON.parse(String(init.body));
+      if (body.method === "initialize") {
+        return respond({ jsonrpc: "2.0", id: body.id, result: { protocolVersion: "2025-06-18", capabilities: {} } });
+      }
+      if (body.method === "notifications/initialized") {
+        return { ok: true, status: 202, headers: {}, text: async () => "" };
+      }
+      return respond({ jsonrpc: "2.0", id: Number(body.id) + 1000, result: { tools: [{ name: "wrong-id" }] } });
+    });
+    const upstream = createHttpMcpUpstream(httpConfig() as never, { fetchImpl: fetchImpl as never });
+
+    await expect(upstream.listTools()).rejects.toThrow(/no JSON-RPC message/);
+  });
+
+  it("maps non-OK responses to upstream error codes without reflecting the body", async () => {
+    const sentinel = "mcp-upstream-secret-sentinel";
     const fetchImpl = vi.fn(async () => ({
       ok: false,
       status: 503,
       headers: {},
-      text: async () => "upstream down",
+      text: async () => `upstream down ${sentinel}`,
     }));
     const upstream = createHttpMcpUpstream(httpConfig() as never, { fetchImpl: fetchImpl as never });
-    await expect(upstream.listTools()).rejects.toMatchObject({ code: "MCP_UPSTREAM_HTTP_503" });
+    const error = await upstream.listTools().then(
+      () => new Error("expected MCP upstream rejection"),
+      (value: unknown) => value instanceof Error ? value : new Error(String(value)),
+    );
+    expect(error).toMatchObject({ code: "MCP_UPSTREAM_HTTP_503" });
+    expect(error.message).not.toContain(sentinel);
+    expect(error.message).toContain("HTTP 503");
   });
 
+  it("does not reflect upstream JSON-RPC error messages or data", async () => {
+    const sentinel = "mcp-rpc-secret-sentinel";
+    const fetchImpl = vi.fn(async (_url: string, init: Record<string, unknown>) => {
+      const body = JSON.parse(String(init.body));
+      if (body.method === "initialize") {
+        return respond({ jsonrpc: "2.0", id: body.id, result: { protocolVersion: "2025-06-18", capabilities: {} } });
+      }
+      if (body.method === "notifications/initialized") {
+        return { ok: true, status: 202, headers: {}, text: async () => "" };
+      }
+      return respond({
+        jsonrpc: "2.0",
+        id: body.id,
+        error: { code: -32001, message: sentinel, data: { credential: sentinel } },
+      });
+    });
+    const upstream = createHttpMcpUpstream(httpConfig() as never, { fetchImpl: fetchImpl as never });
+    const error = await upstream.listTools().then(
+      () => new Error("expected MCP upstream rejection"),
+      (value: unknown) => value instanceof Error ? value : new Error(String(value)),
+    );
+    expect(error.message).not.toContain(sentinel);
+    expect(error.message).toContain("-32001");
+  });
   it("propagates the caller AbortSignal into Streamable HTTP requests", async () => {
     const fetchImpl = vi.fn(async (_url: string, init: Record<string, unknown>) => new Promise((_resolve, reject) => {
       const signal = init.signal as AbortSignal;

@@ -220,23 +220,37 @@ export function createMcpGatewayService(options: {
     return { tenantId, role };
   }
 
+  async function recordAuditOrThrow(event: Record<string, unknown>): Promise<void> {
+    if (!recordAudit) return;
+    try {
+      await Promise.resolve(recordAudit(event));
+    } catch (cause) {
+      const auditError = createMcpGatewayError(
+        "MCP_AUDIT_UNAVAILABLE",
+        "MCP audit persistence is unavailable; the call was not allowed to continue.",
+        "internal",
+        503,
+      );
+      Object.defineProperty(auditError, "cause", { value: cause, enumerable: false, configurable: true });
+      throw auditError;
+    }
+  }
+
   async function rejectCall(
     error: McpGatewayError,
     identity: McpGatewayIdentity | null | undefined,
     details: Record<string, unknown>,
   ): Promise<never> {
-    if (recordAudit) {
-      await Promise.resolve(recordAudit({
-        outcome: "denied",
-        method: "POST",
-        path: "/mcp/call",
-        permission: "workflow:run",
-        statusCode: normalizeStatusCode(error.statusCode, error.category === "auth" ? 403 : 400),
-        code: error.code,
-        identity,
-        details,
-      })).catch(() => {});
-    }
+    await recordAuditOrThrow({
+      outcome: "denied",
+      method: "POST",
+      path: "/mcp/call",
+      permission: "workflow:run",
+      statusCode: normalizeStatusCode(error.statusCode, error.category === "auth" ? 403 : 400),
+      code: error.code,
+      identity,
+      details,
+    });
     throw error;
   }
 
@@ -477,26 +491,24 @@ export function createMcpGatewayService(options: {
           "provider",
         );
       }
-      if (recordAudit) {
-        await recordAudit({
-          outcome: "allowed",
-          method: "POST",
-          path: "/mcp/call",
-          permission: "workflow:run",
-          statusCode: 200,
-          code: "mcp_tool_called",
-          identity,
-          details: {
-            tenantId,
-            serverId: upstream.config.id,
-            toolName: request.tool,
-            argumentsChars: serializedArguments.length,
-            isError: resultState.isError,
-            externalEffectRequired,
-            reservationFingerprint,
-          },
-        });
-      }
+      await recordAuditOrThrow({
+        outcome: "allowed",
+        method: "POST",
+        path: "/mcp/call",
+        permission: "workflow:run",
+        statusCode: 200,
+        code: "mcp_tool_called",
+        identity,
+        details: {
+          tenantId,
+          serverId: upstream.config.id,
+          toolName: request.tool,
+          argumentsChars: serializedArguments.length,
+          isError: resultState.isError,
+          externalEffectRequired,
+          reservationFingerprint,
+        },
+      });
       return {
         result,
         serverId: upstream.config.id,
@@ -507,8 +519,11 @@ export function createMcpGatewayService(options: {
       const surfacedError = externalEffectRequired && reservationFingerprint && upstreamAttemptStarted
         ? createMcpOutcomeUncertainError(reservationFingerprint, error)
         : error;
+      if ((error as { code?: unknown })?.code === "MCP_AUDIT_UNAVAILABLE") {
+        throw surfacedError;
+      }
       if (recordAudit && (surfacedError as { code?: string }).code !== "MCP_TOOL_NOT_ALLOWED") {
-        await Promise.resolve(recordAudit({
+        await recordAuditOrThrow({
           outcome: (surfacedError as McpGatewayError).outcomeUnknown === true ? "unknown" : "denied",
           method: "POST",
           path: "/mcp/call",
@@ -524,7 +539,7 @@ export function createMcpGatewayService(options: {
             reservationFingerprint,
             outcomeUnknown: (surfacedError as McpGatewayError).outcomeUnknown === true,
           },
-        })).catch(() => {});
+        });
       }
       throw surfacedError;
     }

@@ -1,6 +1,16 @@
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { createPinoLogger } from "../logging/pinoLogger.js";
 import { isKnowledgeTenantScopeKey } from "./knowledgeTenantScope.ts";
 
@@ -51,6 +61,7 @@ export function createKnowledgePersistence(options = {}) {
       const scopedDocuments = assertTenantScopedDocuments(documents);
 
       if (fileEnabled) {
+        readFileDocuments(filePath, { failOnReadError: true });
         writeFileDocuments(filePath, scopedDocuments);
       }
 
@@ -256,7 +267,7 @@ function createSqlitePersistence(sqlitePath) {
   };
 }
 
-function readFileDocuments(filePath) {
+function readFileDocuments(filePath, options = {}) {
   if (!existsSync(filePath)) {
     return [];
   }
@@ -282,34 +293,65 @@ function readFileDocuments(filePath) {
       event: "knowledge_file_parse_failed",
       err: error,
     }, "Knowledge persistence file could not be parsed.");
+    if (options.failOnReadError) {
+      throw error;
+    }
     return [];
   }
 }
 
 function writeFileDocuments(filePath, documents) {
   ensureParentDir(filePath);
-  writeFileSync(
-    filePath,
-    `${JSON.stringify(
-      {
-        version: 2,
-        updatedAt: new Date().toISOString(),
-        documents: documents.map((document) => ({
-          tenantScopeKey: document.tenantScopeKey,
-          sourceId: document.sourceId,
-          sourceTitle: document.sourceTitle,
-          documentId: document.documentId,
-          title: document.title,
-          uri: document.uri,
-          text: document.text,
-          metadata: document.metadata ?? {},
-        })),
-      },
-      null,
-      2,
-    )}\n`,
-    "utf8",
-  );
+  let fileMode = 0o600;
+  let hasExistingFile = false;
+
+  try {
+    fileMode = statSync(filePath).mode & 0o777;
+    hasExistingFile = true;
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+  }
+
+  const temporaryPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
+
+  try {
+    writeFileSync(
+      temporaryPath,
+      `${JSON.stringify(
+        {
+          version: 2,
+          updatedAt: new Date().toISOString(),
+          documents: documents.map((document) => ({
+            tenantScopeKey: document.tenantScopeKey,
+            sourceId: document.sourceId,
+            sourceTitle: document.sourceTitle,
+            documentId: document.documentId,
+            title: document.title,
+            uri: document.uri,
+            text: document.text,
+            metadata: document.metadata ?? {},
+          })),
+        },
+        null,
+        2,
+      )}\n`,
+      { encoding: "utf8", flag: "wx", mode: fileMode },
+    );
+    if (hasExistingFile) chmodSync(temporaryPath, fileMode);
+    renameSync(temporaryPath, filePath);
+  } catch (error) {
+    try {
+      unlinkSync(temporaryPath);
+    } catch (cleanupError) {
+      if (cleanupError?.code !== "ENOENT") {
+        logger.warn(
+          { event: "knowledge_file_temp_cleanup_failed", err: cleanupError },
+          "Knowledge persistence temporary file could not be removed.",
+        );
+      }
+    }
+    throw error;
+  }
 }
 
 function mergeDocumentsByKey(documents) {

@@ -1,5 +1,5 @@
-import { access, readFile, writeFile } from "node:fs/promises";
-import { dirname, relative, resolve } from "node:path";
+import { access, lstat, readFile, realpath, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -11,6 +11,7 @@ import {
 import { createRollbackManifest } from "./rollbackManifest.js";
 
 const repoRoot = resolve(fileURLToPath(new URL("../../../..", import.meta.url)));
+export const APPROVED_PATCH_RUNNER_REPO_ROOT = repoRoot;
 
 export const APPROVED_PATCH_RUNNER_DEFAULTS = {
   dryRun: PATCH_RUNNER_DEFAULTS.dryRun,
@@ -40,7 +41,7 @@ export async function runApprovedPatch(request = {}) {
   const snapshots = [];
 
   for (const operation of normalized.patchOperations) {
-    const pathCheck = validatePatchPath(operation.path, normalized.allowedFiles);
+    const pathCheck = await validatePatchPath(operation.path, normalized.allowedFiles);
     if (!pathCheck.ok) {
       blockedFiles.push({
         path: operation.path,
@@ -94,7 +95,7 @@ export async function runApprovedPatch(request = {}) {
   }
 
   for (const operation of normalized.patchOperations) {
-    const pathCheck = validatePatchPath(operation.path, normalized.allowedFiles);
+    const pathCheck = await validatePatchPath(operation.path, normalized.allowedFiles);
     if (!pathCheck.ok) {
       continue;
     }
@@ -143,7 +144,7 @@ function uniqueNormalizedPaths(input) {
   ));
 }
 
-function validatePatchPath(inputPath, allowedFiles) {
+async function validatePatchPath(inputPath, allowedFiles) {
   const absolutePath = resolve(repoRoot, String(inputPath ?? ""));
   const relativePath = normalizeRepoRelativePath(relative(repoRoot, absolutePath));
   if (!relativePath || relativePath === "." || relativePath.startsWith("../")) {
@@ -160,11 +161,59 @@ function validatePatchPath(inputPath, allowedFiles) {
     return { ok: false, reason: "path-not-in-allowedFiles" };
   }
 
+  const physicalCheck = await validatePhysicalContainment(absolutePath);
+  if (!physicalCheck.ok) return physicalCheck;
+
   return {
     ok: true,
     absolutePath,
     relativePath,
   };
+}
+
+async function validatePhysicalContainment(absolutePath) {
+  const repoRealPath = await realpath(repoRoot);
+  const existingAncestor = await findExistingAncestor(absolutePath);
+  if (!existingAncestor) return { ok: false, reason: "path-outside-repo" };
+
+  let existingRealPath;
+  try {
+    existingRealPath = await realpath(absolutePath);
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+    existingRealPath = await realpath(existingAncestor);
+  }
+  const physicalRelativePath = relative(repoRealPath, existingRealPath);
+  if (isAbsolute(physicalRelativePath) || physicalRelativePath.startsWith("..")) {
+    return { ok: false, reason: "path-outside-repo" };
+  }
+
+  let currentPath = existingAncestor;
+  while (true) {
+    const stat = await lstat(currentPath);
+    if (stat.isSymbolicLink()) return { ok: false, reason: "symlink-or-junction-path" };
+    if (resolve(currentPath) === resolve(repoRoot)) break;
+    const parentPath = dirname(currentPath);
+    if (parentPath === currentPath) return { ok: false, reason: "path-outside-repo" };
+    currentPath = parentPath;
+  }
+
+  return { ok: true };
+}
+
+async function findExistingAncestor(targetPath) {
+  let currentPath = targetPath;
+  while (true) {
+    try {
+      await lstat(currentPath);
+      return currentPath;
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+      const parentPath = dirname(currentPath);
+      if (parentPath === currentPath) return null;
+      currentPath = parentPath;
+    }
+  }
 }
 
 function normalizeRepoRelativePath(value) {

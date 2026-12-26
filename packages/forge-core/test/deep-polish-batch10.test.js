@@ -336,8 +336,9 @@ describe("Batch10-8: knowledgePersistence JSON.parse crash guard", () => {
     // catch block should return empty array
     const catchIdx = readSrc.indexOf("catch");
     assert.ok(catchIdx > 0, "Should have catch block");
-    const catchBlock = readSrc.slice(catchIdx, catchIdx + 200);
-    assert.ok(catchBlock.includes("return []"), "catch block should return empty array for corrupted files");
+    const catchBlock = readSrc.slice(catchIdx, catchIdx + 500);
+    assert.match(catchBlock, /if \(options\.failOnReadError\)\s*\{\s*throw error;\s*\}/);
+    assert.ok(catchBlock.includes("return []"), "catch block should return empty array for reads of corrupted files");
   });
 
   it("still checks file existence before parsing", () => {

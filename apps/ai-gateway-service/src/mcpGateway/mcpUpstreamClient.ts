@@ -65,6 +65,13 @@ function answeredRevision(result: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
+function summarizeRpcError(error: unknown): string {
+  if (!error || typeof error !== "object") return "without a classified error code";
+  const code = (error as { code?: unknown }).code;
+  if (typeof code === "number" && Number.isSafeInteger(code)) return `with upstream error code ${code}`;
+  return "without a classified error code";
+}
+
 async function collectUpstreamTools(
   label: string,
   fetchPage: (params: Record<string, unknown>) => Promise<Record<string, unknown>>,
@@ -75,7 +82,7 @@ async function collectUpstreamTools(
   for (let page = 1; page <= MAX_TOOL_LIST_PAGES; page += 1) {
     const response = await fetchPage(cursor === undefined ? {} : { cursor });
     if (response.error) {
-      throw new Error(`${label} tools/list failed: ${JSON.stringify(response.error).slice(0, 300)}`);
+      throw new Error(`${label} tools/list failed ${summarizeRpcError(response.error)}.`);
     }
     const result = response.result as { tools?: unknown; nextCursor?: unknown; ttlMs?: unknown; cacheScope?: unknown } | undefined;
     if (page === 1 && hints) {
@@ -149,7 +156,11 @@ export function createHttpMcpUpstream(config: McpUpstreamHttpConfig, options: {
   let negotiatedRevision: string | undefined;
   let listHints: { ttlMs?: number; cacheScope?: string } | undefined;
 
-  async function post(body: Record<string, unknown>, signal?: AbortSignal): Promise<Record<string, unknown>> {
+  async function post(
+    body: Record<string, unknown>,
+    signal?: AbortSignal,
+    { allowEmptyResponse = false }: { allowEmptyResponse?: boolean } = {},
+  ): Promise<Record<string, unknown>> {
     throwIfExecutionAborted(signal);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(new Error(`MCP upstream ${config.id} timed out after ${timeoutMs}ms`)), timeoutMs);
@@ -186,7 +197,7 @@ export function createHttpMcpUpstream(config: McpUpstreamHttpConfig, options: {
       }
       const text = await response.text();
       if (!response.ok) {
-        const error = new Error(`MCP upstream ${config.id} returned ${response.status}: ${text.slice(0, 300)}`);
+        const error = new Error(`MCP upstream ${config.id} returned HTTP ${response.status}.`);
         (error as Error & { code?: string }).code = `MCP_UPSTREAM_HTTP_${response.status}`;
         throw error;
       }
@@ -194,8 +205,13 @@ export function createHttpMcpUpstream(config: McpUpstreamHttpConfig, options: {
         throw new Error(`MCP upstream ${config.id} response exceeds the size limit.`);
       }
       const messages = parseHttpMessages(text);
-      const match = messages.find((message) => message.id === body.id) ?? messages[messages.length - 1];
-      if (!match) throw new Error(`MCP upstream ${config.id} returned no JSON-RPC message.`);
+      const match = body.id === undefined
+        ? messages[messages.length - 1]
+        : messages.find((message) => message.id === body.id);
+      if (!match) {
+        if (allowEmptyResponse && body.id === undefined) return {};
+        throw new Error(`MCP upstream ${config.id} returned no JSON-RPC message.`);
+      }
       return match;
     } finally {
       clearTimeout(timer);
@@ -210,13 +226,13 @@ export function createHttpMcpUpstream(config: McpUpstreamHttpConfig, options: {
       clientInfo: { name: "unified-ai-gateway", version: gatewayReportedVersion() },
     }), signal);
     if (response.error) {
-      throw new Error(`MCP upstream ${config.id} initialize failed: ${JSON.stringify(response.error).slice(0, 300)}`);
+      throw new Error(`MCP upstream ${config.id} initialize failed ${summarizeRpcError(response.error)}.`);
     }
     // The answer is not decoration: it decides whether MCP-Session-Id and streaming refusals are
     // part of the contract. A server may name a revision other than the one we asked for, and a
     // gateway that drops that value cannot tell its callers which protocol it is actually on.
     negotiatedRevision = answeredRevision(response.result);
-    await post(createRequest("notifications/initialized"), signal);
+    await post({ jsonrpc: JSONRPC_VERSION, method: "notifications/initialized" }, signal, { allowEmptyResponse: true });
     initialized = true;
   }
 
@@ -241,7 +257,7 @@ export function createHttpMcpUpstream(config: McpUpstreamHttpConfig, options: {
       throwIfExecutionAborted(execution.signal);
       const response = await post(createRequest("tools/call", { name, arguments: args }), execution.signal);
       if (response.error) {
-        throw new Error(`MCP upstream ${config.id} tools/call failed: ${JSON.stringify(response.error).slice(0, 300)}`);
+        throw new Error(`MCP upstream ${config.id} tools/call failed ${summarizeRpcError(response.error)}.`);
       }
       return (response.result ?? {}) as McpCallResult;
     },
@@ -311,8 +327,8 @@ export function createStdioMcpUpstream(config: McpUpstreamStdioConfig, options: 
       child = null;
       initialized = false;
     });
-    spawned.on("error", (error) => {
-      rejectAllPending(new Error(`MCP stdio upstream ${config.id} failed: ${error.message}`));
+    spawned.on("error", () => {
+      rejectAllPending(new Error(`MCP stdio upstream ${config.id} failed to start.`));
       child = null;
     });
     spawned.on("close", () => {
@@ -390,7 +406,7 @@ export function createStdioMcpUpstream(config: McpUpstreamStdioConfig, options: 
       clientInfo: { name: "unified-ai-gateway", version: gatewayReportedVersion() },
     }, signal);
     if (response.error) {
-      throw new Error(`MCP stdio upstream ${config.id} initialize failed: ${JSON.stringify(response.error).slice(0, 300)}`);
+      throw new Error(`MCP stdio upstream ${config.id} initialize failed ${summarizeRpcError(response.error)}.`);
     }
     negotiatedRevision = answeredRevision(response.result);
     send({ jsonrpc: JSONRPC_VERSION, method: "notifications/initialized" });
@@ -418,7 +434,7 @@ export function createStdioMcpUpstream(config: McpUpstreamStdioConfig, options: 
       throwIfExecutionAborted(execution.signal);
       const response = await request("tools/call", { name, arguments: args }, execution.signal);
       if (response.error) {
-        throw new Error(`MCP stdio upstream ${config.id} tools/call failed: ${JSON.stringify(response.error).slice(0, 300)}`);
+        throw new Error(`MCP stdio upstream ${config.id} tools/call failed ${summarizeRpcError(response.error)}.`);
       }
       return (response.result ?? {}) as McpCallResult;
     },

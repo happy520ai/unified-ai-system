@@ -54,7 +54,7 @@ export function evaluateQuotaBudgetGate({ policy, request, usage, estimatedCost 
     allowed: true,
     blocked: false,
     warning: remainingQuota.dailyRequests <= 5 || budgetStatus.dailyRemaining <= 1,
-    reason: "allowed_with_mock_budget_tracking",
+    reason: "allowed_with_persisted_budget_tracking",
     remainingQuota,
     estimatedCost: round(estimatedCost),
     budgetStatus,

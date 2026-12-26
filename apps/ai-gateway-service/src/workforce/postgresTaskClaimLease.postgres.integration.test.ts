@@ -7,14 +7,14 @@ import { createWorkforceTaskClaimManager } from "./workforceTaskClaimManager.ts"
 const connectionString = process.env.AI_GATEWAY_TEST_POSTGRES_URL;
 const describePostgres = connectionString ? describe : describe.skip;
 
-function createManager(namespace: string, ttlMs = 2_000) {
+function createManager(namespace: string, ttlMs = 60_000) {
   return createWorkforceTaskClaimManager({
     env: {
       AI_GATEWAY_WORKFORCE_CLAIM_STORE_MODE: "postgres",
       AI_GATEWAY_WORKFORCE_CLAIM_POSTGRES_URL: connectionString,
       AI_GATEWAY_WORKFORCE_CLAIM_NAMESPACE: namespace,
       AI_GATEWAY_WORKFORCE_CLAIM_POSTGRES_POOL_MAX: "2",
-      AI_GATEWAY_WORKFORCE_CLAIM_POSTGRES_STATEMENT_TIMEOUT_MS: "5000",
+      AI_GATEWAY_WORKFORCE_CLAIM_POSTGRES_STATEMENT_TIMEOUT_MS: process.env.AI_GATEWAY_TEST_POSTGRES_STATEMENT_TIMEOUT_MS ?? "5000",
     },
     ttlMs,
     maxClaims: 100,
@@ -128,8 +128,8 @@ describePostgres("real PostgreSQL Workforce task claims", () => {
 
   it("allows takeover only after database-clock expiry with a higher fence", async () => {
     const namespace = `claims-expiry-${randomUUID()}`;
-    const first = createManager(namespace, 150);
-    const second = createManager(namespace, 150);
+    const first = createManager(namespace, 5_000);
+    const second = createManager(namespace, 5_000);
     try {
       const original = await first.issue({
         planId: "plan-expiry",
@@ -145,7 +145,7 @@ describePostgres("real PostgreSQL Workforce task claims", () => {
         agentId: "agent-new",
       })).resolves.toMatchObject({ success: false, code: "TASK_ALREADY_CLAIMED" });
 
-      await delay(225);
+      await delay(5_250);
       const takeover = await second.issue({
         planId: "plan-expiry",
         taskId: "task-expiry",

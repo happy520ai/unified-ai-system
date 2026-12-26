@@ -303,24 +303,22 @@
     },
     {
       "type": "fileSet",
-      "value": "giant-file-splits-2026-10-gateway-set",
+      "value": "delivery-2026-12-direct-esm-test-set",
       "files": [
-        "apps/ai-gateway-service/src/application/agentGovernanceConfiguration.js",
-        "apps/ai-gateway-service/src/application/localClientFeedbackConfiguration.js",
-        "apps/ai-gateway-service/src/application/localClientStoreConfiguration.js",
-        "apps/ai-gateway-service/src/application/localClientConfiguration.js",
-        "packages/shared-sdk/src/gatewayClientPrimitives.js",
-        "packages/shared-sdk/src/gatewayClientForgeTaijiMethods.js",
-        "packages/shared-sdk/src/gatewayClientChatMethods.js",
-        "packages/shared-sdk/src/gatewayClientWorkforceMethods.js",
-        "packages/shared-sdk/src/gatewayClientGovernanceMethods.js",
-        "packages/shared-sdk/src/gatewayClientLocalClientMethods.js"
+        "apps/ai-gateway-service/src/agent-runner/approvedPatchRunner.security.test.js",
+        "apps/ai-gateway-service/src/capabilities/neuronCodeGenerator-templates.test.js",
+        "apps/ai-gateway-service/src/governance/threeModeUsageStore.js",
+        "apps/ai-gateway-service/src/governance/threeModeUsageStore.test.js",
+        "apps/ai-gateway-service/src/three-mode/modeRuntimeExecutor.test.js",
+        "packages/forge-core/test/persistence-startup.test.js",
+        "packages/mcp-server/src/index.test.js",
+        "packages/workforce-scheduler/src/officialEmployeeCatalog.test.js"
       ],
-      "justification": "The gateway application configuration clusters, the receipt journal primitives, the governance service helper cluster, the shared-sdk gateway client error/POP primitives, and the shared-sdk forge/Taiji domain method group were mechanically split out of their owning Node.js ESM JavaScript modules in the same language as the owners, continuing the owner-approved giant-file-splits maintenance activity (PRs #229/#230 pattern). Converting the split files to TypeScript in the same change would mix the module-boundary refactor with a language migration, widening the verification surface for no behavioral gain.",
-      "owner": "zcode",
+      "justification": "These exact files remain direct-source ESM JavaScript: threeModeUsageStore.js is imported by the JavaScript gateway assembly without a build boundary, and the seven colocated suites exercise established JavaScript runtimes. Renaming only these files to TypeScript would break direct-source Node/Vitest resolution and mix the behavior changes with a language migration; they are tracked for conversion with their owning module chains.",
+      "owner": "happy520ai",
       "removalBy": "2027-04-30",
-      "migrationPlan": "Debt: convert the four files to TypeScript when the gateway-service TS migration reaches the assembly root configuration layer; the assembly, agent-governance, and application regression suites are the safety nets for that conversion.",
-      "pr": "T-172 (giant-file-splits follow-up; local commits 8299a514/ab2a99e3, pending PR)"
+      "migrationPlan": "Convert the runtime store with the gateway governance assembly and convert each colocated suite with its owning JavaScript runtime during the scheduled apps/packages TypeScript migration; remove this exact exception set at that boundary.",
+      "pr": "PR #335"
     }
   ]
 }

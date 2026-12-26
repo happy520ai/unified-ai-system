@@ -203,7 +203,7 @@ async function validateSyntax(code, filePath) {
  * @param {boolean} [options.skipAI=false] - 跳过 AI，直接使用 fallback 模板
  * @param {boolean} [options.skipWrite=false] - 跳过文件写入（仅返回代码）
  * @param {string} [options.outputDir] - 自定义输出目录（默认为 _generated/{capabilityId}）
- * @returns {Promise<{code: string, filePath: string, fixturePath: string, verifierPath: string, syntaxValid: boolean, safetyValid: boolean, safetyViolations: string[], usedFallback: boolean}>}
+ * @returns {Promise<{code: string, filePath: string, fixturePath: string, verifierPath: string, syntaxValid: boolean, safetyValid: boolean, safetyViolations: string[], usedFallback: boolean, implementationComplete: boolean}>}
  */
 export async function generateNeuronCode(capabilitySpec, options = {}) {
   if (!capabilitySpec || !capabilitySpec.capabilityId) {
@@ -323,6 +323,7 @@ export async function generateNeuronCode(capabilitySpec, options = {}) {
     safetyValid,
     safetyViolations: safetyResult.violations,
     usedFallback,
+    implementationComplete: !usedFallback,
     capabilityId,
     factoryFunctionName: toFactoryFunctionName(capabilityId),
     outputDir,
