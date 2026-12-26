@@ -41,7 +41,7 @@ LABEL org.opencontainers.image.licenses="Apache-2.0"
 # published gateway image accepted these exact versions and rescanned with zero
 # fixed HIGH/CRITICAL Debian findings; full multi-arch Docker CI remains required.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
+&& apt-get install -y --no-install-recommends \
     libpcre2-8-0=10.42-1+deb12u2 \
     perl-base=5.36.0-7+deb12u4 \
     apt=2.6.2 \
@@ -64,7 +64,7 @@ RUN apt-get update \
     login=1:4.13.1+dfsg1-0+deb12u1 \
     passwd=1:4.13.1+dfsg1-0+deb12u1 \
     zlib1g=1:1.2.13.dfsg-1+deb12u1 \
-&& rm -rf /var/lib/apt/lists/*
+  && rm -rf /var/lib/apt/lists/*
 
 # 直接安装 pnpm（不经 corepack）：qemu 跨架构构建下 corepack 的 tarball
 # 下载会确定性失败（exit 255），npm 的网络栈不受影响；同时运行时也
