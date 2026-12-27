@@ -6,9 +6,9 @@ import { completeAuditTrace, createThreeModeAuditTrace, addAuditStep } from "./t
 import { createThreeModeErrorEnvelope, createThreeModeSuccessEnvelope } from "./threeModeResponseEnvelope.js";
 import { THREE_MODE_ERROR_CODES, ThreeModeRuntimeError } from "./threeModeErrors.js";
 import { createDefaultPerUserModePolicy } from "../governance/perUserModePolicy.js";
-import { evaluateQuotaBudgetGate } from "../governance/quotaBudgetGate.js";
+import { MODE_POLICY_ERROR_CODES } from "../governance/modePolicyErrors.js";
 
-export async function executeThreeModeRequest({ request, application, gatewayService } = {}) {
+export async function executeThreeModeRequest({ request, identity, application, gatewayService } = {}) {
   const startedAt = Date.now();
   const executionApplication = gatewayService
     ? { ...application, gatewayService }
@@ -21,7 +21,7 @@ export async function executeThreeModeRequest({ request, application, gatewaySer
     gate.assertNoSecretValue(request);
     gate.assertModeEnabled(mode);
     validateRequest(request, mode);
-    const policyDecision = evaluateModePolicy(request);
+    const policyDecision = await evaluateModePolicy({ ...request, mode, requestId }, identity, executionApplication);
     addAuditStep(auditTrace, { step: "mode_policy_checked", status: policyDecision.allowed ? "allowed" : "blocked" });
     addAuditStep(auditTrace, { step: "request_validated", status: "done" });
     let result;
@@ -71,26 +71,58 @@ export async function executeThreeModeRequest({ request, application, gatewaySer
   }
 }
 
-function evaluateModePolicy(request) {
-  const policy = createDefaultPerUserModePolicy({ userId: String(request?.userId || "anonymous") });
+async function evaluateModePolicy(request, identity, application) {
+  const policy = createDefaultPerUserModePolicy({ userId: resolveUsageUserId(identity) });
   const estimatedCost = estimateRequestCost(request);
-  return evaluateQuotaBudgetGate({
-    policy,
-    request: {
-      ...request,
-      audit: {
-        traceEnabled: true,
-        ...(request?.audit || {}),
+  const usageStore = application?.threeModeUsageStore;
+  if (!usageStore || typeof usageStore.reserve !== "function") {
+    throw new ThreeModeRuntimeError(
+      THREE_MODE_ERROR_CODES.USAGE_STORE_UNAVAILABLE,
+      "Three Mode usage accounting is unavailable; the request was not executed.",
+      { userId: policy.userId },
+      false,
+    );
+  }
+  try {
+    const reservation = await usageStore.reserve({
+      userId: policy.userId,
+      policy,
+      request: {
+        ...request,
+        audit: {
+          traceEnabled: true,
+          ...(request?.audit || {}),
+        },
       },
-    },
-    usage: {
-      dailyRequestCount: 0,
-      monthlyRequestCount: 0,
-      dailyEstimatedCost: 0,
-      monthlyEstimatedCost: 0,
-    },
-    estimatedCost,
-  });
+      estimatedCost,
+    });
+    return reservation.decision;
+  } catch (error) {
+    if (error?.name === "ModePolicyError"
+      || Object.values(MODE_POLICY_ERROR_CODES).includes(error?.code)) {
+      throw new ThreeModeRuntimeError(error.code, error.message, error.details ?? {});
+    }
+    if (error instanceof ThreeModeRuntimeError) throw error;
+    throw new ThreeModeRuntimeError(
+      error?.code === "THREE_MODE_USAGE_STORE_CORRUPT"
+        ? THREE_MODE_ERROR_CODES.USAGE_STORE_CORRUPT
+        : THREE_MODE_ERROR_CODES.USAGE_STORE_UNAVAILABLE,
+      "Three Mode usage accounting could not reserve the request.",
+      { userId: policy.userId },
+      false,
+    );
+  }
+}
+
+function resolveUsageUserId(identity) {
+  const tenantId = typeof identity?.tenantId === "string" ? identity.tenantId.trim() : "";
+  const userId = typeof identity?.userId === "string" ? identity.userId.trim() : "";
+  const keyFingerprint = typeof identity?.apiKeyFingerprint === "string"
+    ? identity.apiKeyFingerprint.trim()
+    : "";
+  if (userId) return tenantId ? `${tenantId}:${userId}` : userId;
+  if (keyFingerprint) return tenantId ? `${tenantId}:virtual-key:${keyFingerprint}` : `virtual-key:${keyFingerprint}`;
+  return "anonymous";
 }
 
 function estimateRequestCost(request) {

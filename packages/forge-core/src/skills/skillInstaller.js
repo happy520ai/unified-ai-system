@@ -160,7 +160,7 @@ export async function installSkill(options = {}) {
       const entryStat = await stat(entryPath).catch(() => null);
       if (!entryStat) continue;
       if (entryStat.isFile() && entry.match(/\.(js|mjs|json|md)$/)) {
-        await copyFile(entryPath, join(skillDir, entry)).catch(() => {});
+        await copyFile(entryPath, join(skillDir, entry));
       }
     }
 

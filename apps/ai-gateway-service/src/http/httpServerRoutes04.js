@@ -415,13 +415,16 @@ export async function dispatchHttpRoutes04(context) {
     try {
       const result = await workforceService.runLocal(body, { tenantId: request.enterpriseIdentity?.tenantId, identity: request.enterpriseIdentity,
         signal: requestExecution?.signal, deadlineAt: requestExecution?.deadlineAt });
-      writeServiceLog("workforce_real_local_run_completed", {
+      const isCompleted = result.executionStatus === "completed" && result.completionVerified === true;
+      writeServiceLog(isCompleted ? "workforce_real_local_run_completed" : "workforce_real_local_run_not_completed", {
         method: request.method,
         path: url.pathname,
         runId: result.runId,
         planId: result.planId,
         workforceId: result.workforceId,
         taskCount: result.taskQueue?.length ?? 0,
+        executionStatus: result.executionStatus,
+        completionVerified: result.completionVerified,
         providerCallsMade: false,
         durationMs: Date.now() - startedAt,
       });

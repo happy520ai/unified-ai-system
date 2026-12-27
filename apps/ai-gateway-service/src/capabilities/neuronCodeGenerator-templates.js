@@ -12,7 +12,7 @@ import { toFactoryFunctionName } from "./neuronCodeGenerator-utils.js";
 // ---------------------------------------------------------------------------
 
 /**
- * 生成一个基础的 pass-through 神经元代码（AI 调用失败时的回退方案）
+ * 生成一个 fail-closed 神经元代码骨架（AI 调用失败时的回退方案）
  *
  * @param {object} capabilitySpec - CapabilitySpec
  * @returns {string} JavaScript 代码
@@ -29,8 +29,8 @@ export function generateFallbackCode(capabilitySpec) {
   const requiredChecks = requiredInputs
     .map(
       (name) =>
-        `    if (input.${name} === undefined || input.${name} === null) {
-      throw new Error("缺少必需参数: ${name}");
+        `    if (input[${JSON.stringify(name)}] === undefined || input[${JSON.stringify(name)}] === null) {
+      throw new Error(${JSON.stringify(`缺少必需参数: ${name}`)});
     }`
     )
     .join("\n");
@@ -65,16 +65,16 @@ export function ${factoryName}(options = {}) {
       }
 ${requiredChecks}
 
-      // 核心处理逻辑（待实现）
-      const result = {
-        status: "pass_through",
-        capabilityId: "${capabilitySpec.capabilityId}",
-        inputReceived: input,
-        processedAt: new Date().toISOString(),
-        note: "此为 fallback 骨架代码，请使用 AI 生成完整实现",
-      };
-
-      return result;
+      // A generic spec cannot supply domain-specific behavior. Keep the generated
+      // fallback executable only as an explicit refusal, never as a fake success.
+      throw Object.assign(
+        new Error("AI generation did not produce an implementation; this fallback is not executable."),
+        {
+          code: "NEURON_FALLBACK_NOT_IMPLEMENTED",
+          capabilityId: ${JSON.stringify(capabilitySpec.capabilityId)},
+          fallbackOnly: true,
+        },
+      );
     },
   };
 }

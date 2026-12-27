@@ -13,19 +13,22 @@ import {
 const connectionString = process.env.AI_GATEWAY_TEST_POSTGRES_URL;
 const describePostgres = connectionString ? describe : describe.skip;
 const integritySecret = "postgres-real-integration-integrity-secret-0123456789";
+const INTEGRATION_STATEMENT_TIMEOUT_MS = Number(process.env.AI_GATEWAY_TEST_POSTGRES_STATEMENT_TIMEOUT_MS ?? 5_000);
+const INTEGRATION_TEST_TIMEOUT_MS = Number(process.env.AI_GATEWAY_TEST_POSTGRES_TEST_TIMEOUT_MS ?? 30_000);
 
 describePostgres("real PostgreSQL Agent Registry", () => {
   it("coordinates two pools, tenant lineage, reopen, and a second migration namespace", async () => {
     const namespace = `agent-registry-${randomUUID()}`;
     const secondNamespace = `agent-registry-${randomUUID()}`;
     const authorityId = randomUUID();
-    const first = createPostgresAgentRegistryStore({ connectionString, namespace, authorityId, integritySecret });
-    const second = createPostgresAgentRegistryStore({ connectionString, namespace, authorityId, integritySecret });
+    const first = createPostgresAgentRegistryStore({ connectionString, namespace, authorityId, integritySecret, statementTimeoutMs: INTEGRATION_STATEMENT_TIMEOUT_MS });
+    const second = createPostgresAgentRegistryStore({ connectionString, namespace, authorityId, integritySecret, statementTimeoutMs: INTEGRATION_STATEMENT_TIMEOUT_MS });
     const otherNamespace = createPostgresAgentRegistryStore({
       connectionString,
       namespace: secondNamespace,
       authorityId: randomUUID(),
       integritySecret,
+      statementTimeoutMs: INTEGRATION_STATEMENT_TIMEOUT_MS,
     });
     let checkpointed: ReturnType<typeof createPostgresAgentRegistryStore> | null = null;
     const inspector = new Pool({ connectionString, max: 1, allowExitOnIdle: true });
@@ -59,6 +62,7 @@ describePostgres("real PostgreSQL Agent Registry", () => {
         namespace,
         authorityId,
         integritySecret,
+        statementTimeoutMs: INTEGRATION_STATEMENT_TIMEOUT_MS,
         externalCheckpointFloor: checkpoint,
       });
       await checkpointed.load();
@@ -103,7 +107,7 @@ describePostgres("real PostgreSQL Agent Registry", () => {
       await Promise.all([first.close(), second.close(), otherNamespace.close(), checkpointed?.close()]);
       await inspector.end();
     }
-  }, 30_000);
+  }, INTEGRATION_TEST_TIMEOUT_MS);
 });
 
 function record(

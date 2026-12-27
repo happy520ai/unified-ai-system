@@ -137,7 +137,8 @@ export function createWorkforceRoutes(application, helpers) {
     if (!body) return;
     try {
       const result = await workforceService.runLocal(body);
-      writeServiceLog("workforce_real_local_run_completed", { method: "POST", path: "/workforce/run-local", runId: result.runId, planId: result.planId, workforceId: result.workforceId, taskCount: result.taskQueue?.length ?? 0, providerCallsMade: false, durationMs: Date.now() - startedAt });
+      const isCompleted = result.executionStatus === "completed" && result.completionVerified === true;
+      writeServiceLog(isCompleted ? "workforce_real_local_run_completed" : "workforce_real_local_run_not_completed", { method: "POST", path: "/workforce/run-local", runId: result.runId, planId: result.planId, workforceId: result.workforceId, taskCount: result.taskQueue?.length ?? 0, executionStatus: result.executionStatus, completionVerified: result.completionVerified, providerCallsMade: false, durationMs: Date.now() - startedAt });
       writeJson(res, 200, createOkEnvelope(result, { startedAt, traceId: body?.context?.traceId }));
     } catch (error) {
       writeServiceLog("workforce_real_local_run_failed", { method: "POST", path: "/workforce/run-local", code: error?.code, durationMs: Date.now() - startedAt });

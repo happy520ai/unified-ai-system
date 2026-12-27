@@ -7,6 +7,7 @@ import { createWorkforceExecutionControl } from "./workforceExecutionControlFact
 
 const connectionString = process.env.AI_GATEWAY_TEST_POSTGRES_URL;
 const describePostgres = connectionString ? describe : describe.skip;
+const INTEGRATION_TEST_TIMEOUT_MS = Number(process.env.AI_GATEWAY_TEST_POSTGRES_TEST_TIMEOUT_MS ?? 20_000);
 
 function createControl(namespace: string) {
   return createWorkforceExecutionControl({
@@ -16,7 +17,7 @@ function createControl(namespace: string) {
       AI_GATEWAY_WORKFORCE_CONTROL_POSTGRES_URL: connectionString,
       AI_GATEWAY_WORKFORCE_CONTROL_NAMESPACE: namespace,
       AI_GATEWAY_WORKFORCE_CONTROL_POSTGRES_POOL_MAX: "2",
-      AI_GATEWAY_WORKFORCE_CONTROL_POSTGRES_STATEMENT_TIMEOUT_MS: "5000",
+      AI_GATEWAY_WORKFORCE_CONTROL_POSTGRES_STATEMENT_TIMEOUT_MS: process.env.AI_GATEWAY_TEST_POSTGRES_STATEMENT_TIMEOUT_MS ?? "5000",
       AI_GATEWAY_WORKFORCE_CONTROL_APPROVAL_TTL_MS: "60000",
       AI_GATEWAY_WORKFORCE_CONTROL_RETENTION_MS: "60000",
       AI_GATEWAY_WORKFORCE_CONTROL_MAX_APPROVALS: "20",
@@ -87,7 +88,7 @@ describePostgres("real PostgreSQL Workforce execution control", () => {
       await second.close();
       await inspector.end();
     }
-  }, 20_000);
+  }, INTEGRATION_TEST_TIMEOUT_MS);
 
   it("shares versioned lifecycle cancellation and rejects corrupt central state", async () => {
     const namespace = `wf-lifecycle-${randomUUID()}`;
@@ -142,7 +143,7 @@ describePostgres("real PostgreSQL Workforce execution control", () => {
       await second.close();
       await inspector.end();
     }
-  }, 20_000);
+  }, INTEGRATION_TEST_TIMEOUT_MS);
 });
 
 async function cleanupNamespace(inspector: Pool, namespace: string) {

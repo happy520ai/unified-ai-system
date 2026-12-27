@@ -270,7 +270,21 @@ export class SelfHealingEngine {
       try {
         await Promise.resolve(strategy.handler());
         const duration = Math.round((performance.now() - start) * 100) / 100;
-        _recordHistory(this.#history, { timestamp: Date.now(), module: name, action: strategy.action, success: true, message: `Manual heal succeeded for '${name}' (${strategy.action})`, duration }, this.#historySize);
+        const alertOnly = strategy.action === _HealingAction.ALERT;
+        _recordHistory(this.#history, {
+          timestamp: Date.now(),
+          module: name,
+          action: strategy.action,
+          success: true,
+          message: alertOnly
+            ? `Alert delivered for '${name}' (${strategy.action})`
+            : `Manual heal succeeded for '${name}' (${strategy.action})`,
+          duration,
+        }, this.#historySize);
+        if (alertOnly) {
+          this.#totalAlerts++;
+          return { success: true, action: strategy.action, message: `Alert delivered for '${name}' in ${duration}ms` };
+        }
         this.#totalHeals++;
         this.#successfulHeals++;
         this.#lastHealTime.set(name, Date.now());
@@ -396,12 +410,25 @@ export class SelfHealingEngine {
       try {
         await Promise.resolve(strategy.handler());
         const duration = Math.round((performance.now() - start) * 100) / 100;
-        _recordHistory(this.#history, { timestamp: Date.now(), module: name, action: strategy.action, success: true, message: `Auto-heal succeeded for '${name}' (${strategy.action})`, duration }, this.#historySize);
+        const alertOnly = strategy.action === _HealingAction.ALERT;
+        _recordHistory(this.#history, {
+          timestamp: Date.now(),
+          module: name,
+          action: strategy.action,
+          success: true,
+          message: alertOnly
+            ? `Alert delivered for '${name}' (${strategy.action})`
+            : `Auto-heal succeeded for '${name}' (${strategy.action})`,
+          duration,
+        }, this.#historySize);
+        this.#lastHealTime.set(name, Date.now());
+        if (alertOnly) {
+          this.#totalAlerts++;
+          return { name, health: status, action: strategy.action, healed: false, alerted: true };
+        }
         this.#totalHeals++;
         this.#successfulHeals++;
-        this.#lastHealTime.set(name, Date.now());
         this.#consecutiveHeals.set(name, consecutive + 1);
-        if (strategy.action === _HealingAction.ALERT) this.#totalAlerts++;
         return { name, health: status, action: strategy.action, healed: true };
       } catch (err) {
         const duration = Math.round((performance.now() - start) * 100) / 100;

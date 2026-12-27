@@ -16,12 +16,10 @@ const outputJson = process.argv.includes("--json");
 // GHSA-587h-7wmj-h5pm / GHSA-698v-4r3x-3vcv / GHSA-r825-w8mm-5pxw (launch-editor via vite's chain,
 // fixed 8.3.3) and GHSA-5r4p-p66f-jhc7 (hono serveStatic path traversal, fixed 4.13.11); both pins
 // clear the advisories while staying older than pnpm's minimum-release-age gate wants.
-// hono@4 moved again 4.13.13 -> 4.13.16 and @hono/node-server 2.1.5 -> 2.1.6 on 2026-11-13 because
-// OSV published GHSA-3gg2-335m-rxc6 / GHSA-46wx-v44x-9hh2 / GHSA-4h7h-rv7c-7m2v (all fixed at
-// hono 4.13.16) and GHSA-jpvv-r467-5p4w / GHSA-qv5m-9pm6-hqp3 (fixed at @hono/node-server 2.1.6).
-// vite@8 moved 8.3.3 -> 8.3.7 on 2026-12-17 because the dependency-security job read 8.3.3 as
-// BLOCKED again (Dependabot reported the vite advisory fixed at 8.3.7); the pin stays in the same
-// major line and still clears pnpm's minimum-release-age gate.
+// hono@4 moved 4.13.13 -> 4.13.16 with the @hono/node-server 2.1.6 fix on 2026-11-13. The online
+// pnpm audit found GHSA-fchq-xxfc-3c5m affecting hono <4.13.26 via @modelcontextprotocol/node; 4.13.26
+// was published 2026-12-12 and is the patched release. vite@8 moved 8.3.3 -> 8.3.7 on 2026-12-17
+// after the release dependency gate read 8.3.3 as blocked.
 // Known drift: pnpm-workspace.yaml carries eight newer override pins this table does not yet name
 // (glob@13, minimatch@10, @hono/node-server, argparse@1, source-map-js@1, cross-spawn@7, semver@7,
 // ws@8) - moves of THOSE pins are not yet forced explicit by this table.
@@ -32,7 +30,7 @@ const requiredOverrides = Object.freeze({
   "undici@7": "7.30.1",
   "vite@8": "8.3.7",
   "@xmldom/xmldom@0.8": "0.8.15",
-  "hono@4": "4.13.16",
+  "hono@4": "4.13.26",
 });
 
 function readText(relativePath) {
@@ -88,6 +86,7 @@ const issues = [];
 const dockerWorkflowSource = readText(".github/workflows/docker-build-push.yml");
 const dockerfileSource = readText("Dockerfile");
 const composeSource = readText("docker-compose.yml");
+const haProfile = JSON.parse(readText("deploy/compose.release.ha.json"));
 try {
   assertDependencyReleaseGate({ securityWorkflow: parseYaml(readText(".github/workflows/security-scan.yml")),
     dockerWorkflow: parseYaml(dockerWorkflowSource) });
@@ -154,6 +153,68 @@ const dockerReleaseChecks = {
   node24ArtifactUploader:
     (dockerWorkflowSource.match(/actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9/g) ?? []).length >= 2,
 };
+
+const haServices = haProfile.services ?? {};
+const haGatewayNames = ["ai-gateway-a", "ai-gateway-b"];
+const haGatewayServices = haGatewayNames.map((name) => haServices[name]);
+const haPostgresStoreVariables = [
+  "AI_GATEWAY_IDEMPOTENCY_POSTGRES_URL",
+  "AI_GATEWAY_USAGE_LEDGER_POSTGRES_URL",
+  "AI_GATEWAY_RATE_LIMIT_POSTGRES_URL",
+  "AI_GATEWAY_PROVIDER_DISPATCH_POSTGRES_URL",
+];
+const haGatewayVolumeSources = haGatewayNames.flatMap((name) => {
+  const volumes = haServices[name]?.volumes;
+  return Array.isArray(volumes)
+    ? volumes.map((volume) => typeof volume === "string" ? volume.split(":", 1)[0] : "")
+    : [];
+});
+const haReleaseChecks = {
+  expectedServices: Object.keys(haServices).sort().join(",") === "ai-gateway-a,ai-gateway-b,nginx,postgres",
+  twoExplicitGatewayReplicas: haGatewayServices.every((service) => service?.deploy?.replicas === 1),
+  separateReplicaDataVolumes: haGatewayVolumeSources.length === 4
+    && haGatewayVolumeSources.every(Boolean)
+    && new Set(haGatewayVolumeSources).size === 4,
+  bothGatewaysUseHealthyPostgres: haGatewayServices.every(
+    (service) => service?.depends_on?.postgres?.condition === "service_healthy",
+  ),
+  postgresStateStoresConfigured: haGatewayServices.every((service) =>
+    haPostgresStoreVariables.every((name) =>
+      typeof service?.environment?.[name] === "string"
+      && service.environment[name].includes("@postgres:5432/"))),
+  postgresHasNoPublishedPort: !haServices.postgres?.ports,
+  postgresHealthcheckUsesPgIsReady: Array.isArray(haServices.postgres?.healthcheck?.test)
+    && haServices.postgres.healthcheck.test.join(" ").includes("pg_isready"),
+  gatewayHasNoPublishedPorts: haGatewayServices.every((service) => !service?.ports),
+  nginxDependsOnBothGateways: Object.keys(haServices.nginx?.depends_on ?? {}).sort().join(",")
+    === "ai-gateway-a,ai-gateway-b",
+  nginxPublishesOnlyLoopback: Array.isArray(haServices.nginx?.ports)
+    && haServices.nginx.ports.length === 1
+    && haServices.nginx.ports[0].startsWith("127.0.0.1:"),
+  multiInstanceModeEnabled: haGatewayServices.every(
+    (service) => service?.environment?.AI_GATEWAY_MULTI_INSTANCE === "true",
+  ),
+  authenticatedFakeDefaults: haGatewayServices.every((service) =>
+    service?.environment?.PME_ENTERPRISE_AUTH_ENABLED === "true"
+    && service.environment.AI_GATEWAY_PROVIDER_MODE === "${UAI_GATEWAY_PROVIDER_MODE:-fake}"
+    && service.environment.AI_GATEWAY_REAL_PROVIDER_ENABLED === "${UAI_GATEWAY_REAL_PROVIDER_ENABLED:-false}"),
+  allImagesRequireDigests: [haServices.postgres, ...haGatewayServices, haServices.nginx].every(
+    (service) => typeof service?.image === "string" && /@sha256(?:[:\s]|$)/u.test(service.image),
+  ),
+  expectedNonRootUsers: haServices.postgres?.user === "postgres"
+    && haGatewayServices.every((service) => service?.user === "node")
+    && haServices.nginx?.user === "nginx",
+  containersUseHardenedDefaults: Object.values(haServices).every((service) =>
+    typeof service?.user === "string"
+    && service.init === true
+    && service.read_only === true
+    && service.cap_drop?.includes("ALL")
+    && service.security_opt?.includes("no-new-privileges:true")),
+};
+for (const [check, passed] of Object.entries(haReleaseChecks)) {
+  if (!passed) issues.push({ code: "ha_release_profile_check_failed", check });
+}
+
 for (const [check, passed] of Object.entries(dockerReleaseChecks)) {
   if (!passed) issues.push({ code: "docker_release_supply_chain_check_failed", check });
 }
@@ -168,6 +229,7 @@ const result = {
   lockOverrides,
   workflowVersions,
   dockerReleaseChecks,
+  haReleaseChecks,
   issues,
 };
 
@@ -175,7 +237,7 @@ if (outputJson) {
   process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
 } else if (result.ok) {
   process.stdout.write(
-    `Supply-chain config passed: ${packageJson.packageManager}, ${Object.keys(requiredOverrides).length} overrides, ${workflowVersions.length} workflows aligned.\n`,
+    `Supply-chain config passed: ${packageJson.packageManager}, ${Object.keys(requiredOverrides).length} overrides, ${workflowVersions.length} workflows aligned, HA profile structure verified.\n`,
   );
 } else {
   process.stderr.write(`Supply-chain config failed:\n${JSON.stringify(result, null, 2)}\n`);

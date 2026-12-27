@@ -136,11 +136,11 @@ export function createFiveCapabilityActivationService({ repoRoot, workforceServi
       return {
         id: "workforce",
         label: "Workforce 计划生成",
-        ready: result.executionStatus === "completed" && result.previewOnly === false,
+        ready: result.executionStatus === "completed" && result.completionVerified === true && result.previewOnly === false,
         status: result.executionStatus,
         mode: WORKFORCE_REAL_LOCAL_RUN_MODE,
         realLocalExecution: true,
-        realAgentExecution: true,
+        realAgentExecution: result.completionVerified === true,
         planId: result.planId,
         runId: result.runId,
         taskCount: result.taskSummary?.total ?? 0,

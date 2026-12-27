@@ -84,6 +84,21 @@ describe('SelfHealingEngine (part 2)', () => {
       assert.equal(result.alerts, 1);
     });
 
+    it('does not count an alert-only handler as a successful heal', async () => {
+      const engine = new SelfHealingEngine({ cooldownMs: 0 });
+      let alertCalls = 0;
+      engine.registerModule('mod', () => ({ status: 'degraded' }), [
+        { condition: 'degraded', action: HealingAction.ALERT, handler: () => { alertCalls++; }, priority: 1 },
+      ]);
+
+      const result = await engine.check();
+      assert.equal(alertCalls, 1);
+      assert.equal(result.healed, 0);
+      assert.equal(result.alerts, 1);
+      assert.equal(engine.getStats().totalHeals, 0);
+      assert.equal(engine.getStats().successRate, 0);
+    });
+
     it('records failed attempts in history', async () => {
       const engine = new SelfHealingEngine({ cooldownMs: 0 });
 

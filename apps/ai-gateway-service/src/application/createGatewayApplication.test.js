@@ -57,6 +57,10 @@ describe("gateway-application", () => {
     expect(app.runtimeCredentialStore).toBeDefined();
     expect(app.userExperienceService).toBeDefined();
     expect(app.localClientManagementService).toBeDefined();
+    expect(app.threeModeUsageStore).toMatchObject({
+      reserve: expect.any(Function),
+      getSnapshot: expect.any(Function),
+    });
     expect(app.localClientAdapterRegistry.list()).toEqual(expect.arrayContaining([
       expect.objectContaining({ type: "fake" }),
     ]));

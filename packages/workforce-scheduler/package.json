@@ -13,7 +13,11 @@
     "build": "pnpm run check"
   },
   "dependencies": {
+    "@unified-ai-system/employee-brain-adapter": "workspace:*",
     "@unified-ai-system/workforce-contracts": "workspace:*",
     "@unified-ai-system/position-library": "workspace:*"
+  },
+  "devDependencies": {
+    "@unified-ai-system/shared-contracts": "workspace:*"
   }
 }

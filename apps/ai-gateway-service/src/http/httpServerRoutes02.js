@@ -544,7 +544,12 @@ export async function dispatchHttpRoutes02(context) {
   if (request.method === "POST" && url.pathname === "/three-mode/execute") {
     const body = await readCapabilityJson({ request, response, startedAt, code: "three_mode_execute_invalid_json" });
     if (!body) return;
-    const result = await executeThreeModeRequest({ request: body, application, gatewayService });
+    const result = await executeThreeModeRequest({
+      request: body,
+      identity: request.enterpriseIdentity,
+      application,
+      gatewayService,
+    });
     writeJson(response, result.success ? 200 : 422, result);
     return;
   }

@@ -15,5 +15,9 @@
     "build": "pnpm run check",
     "test": "node ../../tools/run-with-git.mjs -- node --test ./src/cli-validation.test.js ./src/cli.test.js ./src/operatorCommands.test.ts ./src/agentTaskCommands.test.ts ./src/workforceWorkflowHandoffReview.test.ts ./src/workforceCommands.test.ts ./src/workforceConsensusReview.test.ts ./src/workforceExternalRunnerReview.test.ts ./src/forgeMediaOutput.test.ts",
     "test:service-chain": "node ./src/entrypoints/verifyNvidiaServiceChain.js && node ./src/entrypoints/verifyErrorHandling.js && node ./src/entrypoints/verifyStreamingChain.js && node ./src/entrypoints/verifyKnowledgeServiceChain.js"
+  },
+  "devDependencies": {
+    "@unified-ai-system/policy-engine": "workspace:*",
+    "@unified-ai-system/shared-contracts": "workspace:*"
   }
 }

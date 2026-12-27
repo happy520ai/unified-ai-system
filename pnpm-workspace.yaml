@@ -26,12 +26,12 @@ overrides:
   # fixed release is 8.3.7. The pin has to move or the security update can never land.
   vite@8: 8.3.7
   "@xmldom/xmldom@0.8": 0.8.15
-  # hono moved 4.13.5 -> 4.13.7 when GHSA-hxh3-vqpv-xpqv (jsx renders plain strings unescaped in
-  # boundary components, XSS) was published on 2026-09-30, and again 4.13.7 -> 4.13.13 on 2026-10-21
-  # when GHSA-5r4p-p66f-jhc7 (serveStatic decodes the request path a second time, path traversal)
-  # was published with the fix landing in 4.13.11. 4.13.13 shipped 2026-10-04, so it clears the
-  # advisory while staying older than pnpm's minimum-release-age gate wants.
-  hono@4: 4.13.16
+  # hono moved 4.13.5 -> 4.13.7 for GHSA-hxh3-vqpv-xpqv (JSX XSS), then 4.13.7 -> 4.13.13 for
+  # GHSA-5r4p-p66f-jhc7 (serveStatic path traversal). On 2026-11-13, 4.13.16 and
+  # @hono/node-server 2.1.6 addressed their respective advisories. The 2026-12-23 online pnpm audit
+  # found GHSA-fchq-xxfc-3c5m affecting hono <4.13.26 via @modelcontextprotocol/node; 4.13.26 was
+  # published 2026-12-12 and is the patched release.
+  hono@4: 4.13.26
   # source-map-js 1.2.1 is affected by GHSA-68fv-2mgg-jv7q (event-loop DoS via indexed section offsets); 1.2.2 is the fix.
   source-map-js@1: 1.2.2
   # sprintf-js has no fixed release for GHSA-hp3w-g68c-fv3c; it only arrives via mammoth -> argparse@1.0.10, which mammoth

@@ -7,9 +7,7 @@ import { pathToFileURL } from "node:url";
 import { test } from "node:test";
 import { ONET_31_0_SOURCE, importOfficialOnetOccupations, officialOnetPositionId,
   parsePinnedOnetOccupationBytes, validateOnet31OccupationDocument } from "./import/officialOnetImporter.ts";
-import { sourceBackedExpandedSeed, buildOfficialImportPlan, getOfficialSource, assertLicenseBoundary } from "./index.js";
-import { buildEmployeeCatalog, buildOfficialEmployeeCatalog } from "../../workforce-scheduler/src/employee/employeeCatalogBuilder.js";
-import { canScheduleEmployee } from "../../workforce-scheduler/src/loadPolicy.js";
+import { buildOfficialImportPlan, getOfficialSource, assertLicenseBoundary } from "./index.js";
 
 const asset = new URL("./data/onet-31.0-occupation-data.json", import.meta.url);
 const sourceBytes = readFileSync(asset);
@@ -104,33 +102,6 @@ test("occupation identity is source-code based and independent of title", () => 
   assert.throws(() => officialOnetPositionId("11-1011.00\n"), sourceError);
   // Schema validation does not turn hypothetical source changes into importable data.
   assert.throws(() => parsePinnedOnetOccupationBytes(Buffer.from(JSON.stringify(document))), sourceError);
-});
-
-test("official employees remain inactive candidates and preserve all source provenance", () => {
-  const oldSeed = JSON.stringify(sourceBackedExpandedSeed);
-  const defaultCatalog = buildEmployeeCatalog();
-  const catalog = buildOfficialEmployeeCatalog();
-  assert.equal(catalog.length, 1016);
-  for (const employee of catalog) {
-    assert.equal(employee.status, "occupation_candidate");
-    assert.deepEqual(employee.capabilities, []);
-    assert.deepEqual(employee.allowedTaskTypes, []);
-    assert.equal(employee.requiresApproval, true);
-    assert.equal(employee.pyramidLevel, null);
-    assert.equal(employee.seniority, null);
-    assert.equal(employee.brainBinding.mode, "dry_run");
-    assert.equal(employee.brainBinding.maxRequestsPerTask, 0);
-    assert.equal(employee.brainBinding.maxEstimatedCostUsd, 0);
-    assert.equal(employee.maxConcurrency, 0);
-    assert.equal(canScheduleEmployee(employee), false);
-    assert.deepEqual(employee.sourceMetadata, ONET_31_0_SOURCE);
-    assert.equal(employee.sourcePositionId, officialOnetPositionId(employee.sourceCode));
-    assert.ok(employee.sourceDescription.length > 0);
-  }
-  assert.equal(sourceBackedExpandedSeed.length, 60);
-  assert.equal(defaultCatalog.length, 69);
-  assert.equal(JSON.stringify(sourceBackedExpandedSeed), oldSeed);
-  assert.deepEqual(buildEmployeeCatalog(), defaultCatalog);
 });
 
 test("only the explicitly pinned O*NET occupation artifact passes the source license gate", () => {

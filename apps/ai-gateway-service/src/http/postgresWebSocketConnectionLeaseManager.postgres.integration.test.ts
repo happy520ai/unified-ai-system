@@ -13,6 +13,7 @@ const connectionString = process.env.AI_GATEWAY_TEST_POSTGRES_URL;
 const SHARED_SECRET = "0123456789abcdef0123456789abcdef";
 const TABLE = "public.ai_gateway_websocket_connection_leases";
 const describePostgres = connectionString ? describe : describe.skip;
+const INTEGRATION_STATEMENT_TIMEOUT_MS = Number(process.env.AI_GATEWAY_TEST_POSTGRES_STATEMENT_TIMEOUT_MS ?? 5_000);
 
 function createManager(namespace: string, leaseMs = 5_000): WebSocketConnectionLeaseManager {
   return createPostgresWebSocketConnectionLeaseManager({
@@ -22,7 +23,7 @@ function createManager(namespace: string, leaseMs = 5_000): WebSocketConnectionL
     leaseMs,
     maxRows: 100_000,
     poolMax: 2,
-    statementTimeoutMs: 5_000,
+    statementTimeoutMs: INTEGRATION_STATEMENT_TIMEOUT_MS,
   });
 }
 
@@ -36,7 +37,7 @@ function createInspectionPool(): Pool {
   return new Pool({
     connectionString,
     max: 2,
-    statement_timeout: 5_000,
+    statement_timeout: INTEGRATION_STATEMENT_TIMEOUT_MS,
     application_name: "unified-ai-gateway-websocket-lease-integration",
     allowExitOnIdle: true,
   });

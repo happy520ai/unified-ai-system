@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { mkdtemp, mkdir, copyFile, writeFile, readFile, rm, realpath } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -102,4 +103,30 @@ test("the actual CI wrapper fails malformed scoring and publishes parseable fail
   const artifact = JSON.parse(await readFile(join(root, ".tmp/quality-scorecard.json"), "utf8"));
   assert.equal(artifact.score, null); assert.equal(artifact.pass, false);
   assert.equal(artifact.issueCodes[0].code, "quality_command_output_invalid");
+});
+
+test("the CI quality evidence assertion is piped through tee with pipefail enabled", t => {
+  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const workflow = readFileSync(join(repoRoot, ".github/workflows/ci.yml"), "utf8");
+  const stepStart = workflow.indexOf("      - name: Assert required quality evidence artifacts");
+  assert.notEqual(stepStart, -1);
+  const nextStep = workflow.indexOf("\n      - name:", stepStart + 1);
+  const step = workflow.slice(stepStart, nextStep === -1 ? undefined : nextStep);
+  assert.match(step, /set -o pipefail/u);
+  assert.match(step, /assert-quality-evidence-artifacts\.mjs/u);
+  assert.match(step, /\| tee \.tmp\/quality-evidence-artifacts\.json/u);
+
+  const bash = spawnSync("bash", ["--version"], { encoding: "utf8", windowsHide: true });
+  if (bash.error) return t.skip("bash is unavailable for the CI pipeline reproduction");
+  const missingArtifact = `.tmp/quality-evidence-pipefail-${process.pid}-${Date.now()}.json`;
+  const command = `node tools/assert-quality-evidence-artifacts.mjs --required-artifact ${missingArtifact} --json | tee /dev/null`;
+  const result = spawnSync("bash", ["-o", "pipefail", "-c", command], {
+    cwd: repoRoot,
+    encoding: "utf8",
+    windowsHide: true,
+    timeout: 10_000,
+  });
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /"ok": false/u);
 });

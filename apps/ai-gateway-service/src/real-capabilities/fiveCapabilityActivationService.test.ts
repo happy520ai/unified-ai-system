@@ -21,7 +21,7 @@ it("the five-capability summary cannot count a dry-run or CLI presence as five a
   const service = createFiveCapabilityActivationService({ repoRoot: root, workforceService, application: undefined, taijiCapabilityService: undefined });
   const result = await service.activateFive();
   expect(result.completionVerified).toBe(false); expect(result.realCapabilityActivationReady).toBe(false);
-  expect(result.capabilities.taijiBeidou.realLocalExecution).toBe(false);
+  expect(result.capabilities.workforce).toMatchObject({ ready: false, realAgentExecution: false, status: "completed" });
   expect(result.capabilities.taijiBeidou.priorExecutionVerified).toBe(false);
   expect(result.capabilities.gvc.verifierPassed).toBe(true);
   expect(await readFile(join(root, result.capabilities.gvc.evidencePath), "utf8")).toContain("realWritePerformed: true");

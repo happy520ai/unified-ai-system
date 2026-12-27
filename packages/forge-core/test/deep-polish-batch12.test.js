@@ -291,6 +291,12 @@ describe("Batch12-9: skillInstaller token redaction + tempDir cleanup", () => {
     assert.ok(src.includes("resolvedSkillMd"), "Should resolve skillMd path for validation");
   });
 
+  it("fails instead of reporting success when a supporting file copy fails", () => {
+    const src = readFileSync(join(FORGE_SRC, "skills", "skillInstaller.js"), "utf-8");
+    assert.ok(src.includes("await copyFile(entryPath, join(skillDir, entry));"), "Supporting files must be awaited and surfaced.");
+    assert.ok(!src.includes("copyFile(entryPath, join(skillDir, entry)).catch(() => {})"), "Supporting copy failures must not be swallowed.");
+  });
+
   it("imports sep from node:path for traversal check", () => {
     const src = readFileSync(join(FORGE_SRC, "skills", "skillInstaller.js"), "utf-8");
     const importLine = src.split('\n').find(l => l.includes("node:path"));

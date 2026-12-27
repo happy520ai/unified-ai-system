@@ -14,5 +14,8 @@
   },
   "dependencies": {
     "@unified-ai-system/workforce-contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@unified-ai-system/shared-contracts": "workspace:*"
   }
 }

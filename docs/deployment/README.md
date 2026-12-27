@@ -115,7 +115,9 @@ apply unchanged.
 shared PostgreSQL instance carrying the cross-replica stores — idempotency,
 usage ledger, rate limiting and provider dispatch
 (`AI_GATEWAY_*_POSTGRES_URL`), so request dedup, spend accounting and rate
-limits are cluster-wide rather than per replica.
+limits are cluster-wide rather than per replica. The profile explicitly sets
+`AI_GATEWAY_MULTI_INSTANCE=true`, so features without a shared atomic backend
+must remain fail-closed across the replicas.
 
 Run it exactly like the other profiles, with the additional required images and
 PostgreSQL credentials in the private env file (`UAI_NGINX_IMAGE`,
@@ -138,10 +140,18 @@ local validation record). Honest boundaries of this profile:
 - nginx uses passive health checks: a peer that starts failing is removed
   from rotation after its failure threshold, so a replica crashing mid-request
   can surface brief 502s until the threshold trips.
-- The response cache and PME virtual-key counters remain per replica. The
-  shared PostgreSQL stores cover idempotency, usage, rate limiting and
-  dispatch; local-client control-plane SQLite state stays per replica and
-  control-plane routes must not be treated as replicated.
+- The response cache, PME virtual-key registry/revocation state, and virtual-key
+  counters remain per replica. The replicas mount separate data volumes, so a
+  virtual key created or revoked through one replica is not propagated to the
+  other; load-balanced requests can therefore authenticate differently. Do not
+  treat virtual-key administration as cluster-wide in this profile. The shared
+  PostgreSQL stores cover idempotency, usage, rate limiting and dispatch;
+  local-client control-plane SQLite state stays per replica and control-plane
+  routes must not be treated as replicated.
+- The Three Mode per-user quota reservation ledger is also local file state.
+  Its execution route is fail-closed when `AI_GATEWAY_MULTI_INSTANCE=true` until
+  an atomic shared reservation backend is available; local quota counters must
+  not be used to claim cluster-wide budget enforcement.
 - Model-library state stays per replica by design; run catalog refreshes
   against one replica.
 
@@ -178,19 +188,22 @@ or create a different project name as a rollback shortcut. An image rollback doe
 not undo data migrations: if the older version cannot read the newer state, stop
 the service and restore its verified pre-upgrade backup before restarting.
 
-The supported state model here is one active Gateway process on one host.
-JSON API-key counters and local SQLite state are not multi-writer coordination;
-one Compose replica does not provide cross-host HA or zero-loss recovery across
-every crash window. The designed multi-replica path is the PostgreSQL-backed
-control plane (audit store, usage ledger, idempotency coordinator, task claim
-leases) with stateless data-plane replicas; the `drill:postgres-recovery`
-exercise proves those recovery primitives on a real PostgreSQL instance. A
-reviewed multi-replica deployment profile is still future work: do not treat
-this single-writer profile, the Kubernetes single-replica profile, or the drill
-itself as an HA certification. A copied volume also does not prove local-client/workflow
-recovery: some receipts bind original files to device/inode or equivalent file
-identity. Recreated files can have different identities and must fail closed,
-even if their path and bytes match. Do not edit receipts to force acceptance.
+File-backed API-key registries and counters, response caches, and local SQLite
+state are single-writer per replica, not shared coordination. In the HA profile
+above, each Gateway has separate data volumes, so those stores remain per replica.
+The shared PostgreSQL instance covers only idempotency, the usage ledger, rate
+limiting and provider dispatch; `drill:postgres-recovery` verifies those
+PostgreSQL-backed recovery primitives, not every application store or zero-loss
+recovery across every crash window.
+
+The two-replica Compose profile above is service-level HA on one Docker host; the
+host remains a single point of failure, and cross-host or multi-node HA is not
+claimed. The Kubernetes profile below is deliberately single-replica and does not
+extend the Compose profile to multiple hosts. A copied volume also does not prove
+local-client/workflow recovery: some receipts bind original files to device/inode
+or equivalent file identity. Recreated files can have different identities and
+must fail closed even when their path and bytes match. Do not edit receipts to
+force acceptance.
 
 ## Verification coverage and remaining platform work
 

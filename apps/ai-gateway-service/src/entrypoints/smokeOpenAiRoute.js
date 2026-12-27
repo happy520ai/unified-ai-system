@@ -93,6 +93,7 @@ if (mode === "real-with-key") {
           ...process.env,
           AI_GATEWAY_PROVIDER_MODE: "real",
           AI_GATEWAY_REAL_PROVIDER_ENABLED: "true",
+          AI_GATEWAY_FALLBACK_ENABLED: "false",
         },
         expected: "real route calls OpenAI and returns a route envelope",
       }),
@@ -125,6 +126,16 @@ async function runRouteCheck({ name, env, expected }) {
   const authToken = env.PME_AUTH_TOKEN ? String(env.PME_AUTH_TOKEN) : "";
 
   try {
+    if (mode === "real-with-key") {
+      // The smoke budget is one attempt, including any credential rotation.
+      // This adapter belongs to the isolated smoke application only.
+      const adapter = application.providerRegistry.get("openai");
+      adapter.options.maxRetries = 1;
+      const budget = adapter.resolveRetryConfig();
+      if (budget.maxAttempts !== 1 || budget.poolMaxAttempts !== 1) {
+        throw new Error("Real provider smoke requires a single-attempt adapter.");
+      }
+    }
     const url = `http://127.0.0.1:${server.address().port}/route`;
     const response = await fetch(url, {
       method: "POST",
