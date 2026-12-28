@@ -28,6 +28,8 @@ jobs:
           plugin_dir: "."
           profile: public-marketplace
           config: .plugin-scanner.toml
+          # The checked-in policy mirrors .codexignore's shipped plugin boundary.
+          trust_repository_policy: true
           mode: scan
           min_score: 80
           fail_on_severity: high
