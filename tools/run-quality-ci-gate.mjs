@@ -225,15 +225,23 @@ function summarizeTrendConsistency(result, requireTrendHealth = false) {
     trendSummaryGuardrails: "ok",
     trendDigestCheckConsistency: "consistent",
   };
+  const allRequiredNotCollected = requiredChecks.length > 0 && requiredChecks.every((key) => {
+    const check = consistencyChecks[key];
+    return check?.status === "not_collected" && check.ok === true;
+  });
   const hasNonPassingRequired = requiredChecks.some((key) => {
     const check = consistencyChecks[key];
     return !check || check.status !== allowedPassingStatuses[key] || check.ok !== true;
   });
-  const status = hasMissingRequired ? "missing" : hasNonPassingRequired ? "fail" : "pass";
+  const status = hasMissingRequired
+    ? "missing"
+    : hasNonPassingRequired
+      ? (allRequiredNotCollected && !requireTrendHealth ? "degraded" : "fail")
+      : "pass";
 
   return {
     status,
-    ok: status === "pass",
+    ok: status === "pass" || (status === "degraded" && !requireTrendHealth),
     source: ".tmp/quality-scorecard.json",
     checks: consistencyChecks,
     checksRequired: requiredChecks,
@@ -471,17 +479,25 @@ function main() {
     verifyResult,
     args.requireTrendHealth,
   );
-  const trendConsistencyIssues = trendConsistency.ok
-    ? []
-    : [{
-      code: trendConsistency.status === "missing"
-        ? "quality_trend_consistency_missing"
-        : "quality_trend_consistency_failed",
-      severity: "high",
-      message: `required trend consistency checks are ${trendConsistency.status}`,
+  const trendConsistencyIssues = trendConsistency.status === "degraded"
+    ? [{
+      code: "quality_trend_consistency_degraded",
+      severity: "medium",
+      message: `trend consistency checks are degraded: ${(trendConsistency.checksRequired ?? []).join(", ") || "required checks available"}`,
       artifactPath: ".tmp/quality-ci-verification.json",
       source: "quality-ci-verification",
-    }];
+    }]
+    : trendConsistency.ok
+      ? []
+      : [{
+        code: trendConsistency.status === "missing"
+          ? "quality_trend_consistency_missing"
+          : "quality_trend_consistency_failed",
+        severity: "high",
+        message: `required trend consistency checks are ${trendConsistency.status}`,
+        artifactPath: ".tmp/quality-ci-verification.json",
+        source: "quality-ci-verification",
+      }];
   const issueCodes = flattenIssueCodes({
     issueCodes: [
       ...(verificationIssueCodes ?? []),

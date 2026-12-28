@@ -18,7 +18,7 @@ async function fixture(t) {
   return async (name, content) => { const path = join(root, name); await writeFile(path, content); return path; };
 }
 
-async function runQualityGateWithVerification(t, verificationOutput) {
+async function runQualityGateWithVerification(t, verificationOutput, extraArgs = []) {
   const file = await fixture(t), anchor = await file("anchor", "fixture");
   const root = dirname(anchor), tools = join(root, "tools");
   await mkdir(tools);
@@ -40,7 +40,7 @@ async function runQualityGateWithVerification(t, verificationOutput) {
   );
   const env = Object.fromEntries(["PATH", "SystemRoot", "WINDIR", "ComSpec", "PATHEXT", "TEMP", "TMP"]
     .filter(key => process.env[key] !== undefined).map(key => [key, process.env[key]]));
-  const result = spawnSync(process.execPath, [join(tools, "run-quality-ci-gate.mjs"), "--json"], {
+  const result = spawnSync(process.execPath, [join(tools, "run-quality-ci-gate.mjs"), "--json", ...extraArgs], {
     cwd: root, env, encoding: "utf8", windowsHide: true, timeout: 10000,
   });
   return { result, summary: JSON.parse(result.stdout) };
@@ -170,6 +170,43 @@ test("the CI gate reads the verifier's actual top-level trendConsistency payload
   assert.equal(summary.trendConsistency.ok, true);
   assert.deepEqual(summary.trendConsistency.checksRequired, checksRequired);
   assert.deepEqual(summary.trendConsistency.checks, trendConsistency.checks);
+});
+
+test("the CI gate allows a complete not-collected baseline only before trend health is required", async t => {
+  const checksRequired = [
+    "trendDigestHealth",
+    "trendSummaryGuardrails",
+    "trendDigestCheckConsistency",
+  ];
+  const checks = Object.fromEntries(checksRequired.map(key => [key, { status: "not_collected", ok: true }]));
+  const verificationOutput = { ok: true, trendConsistency: { checks, checksRequired, issueCodes: [] } };
+
+  const { result, summary } = await runQualityGateWithVerification(t, verificationOutput);
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 0);
+  assert.equal(summary.ok, true);
+  assert.equal(summary.trendConsistency.status, "degraded");
+  assert.equal(summary.trendConsistency.ok, true);
+  assert.equal(summary.trendConsistency.hasNotCollected, true);
+  assert.ok(summary.issueCodes.some(issue => issue.code === "quality_trend_consistency_degraded"));
+});
+
+test("the CI gate rejects a not-collected baseline when trend health is required", async t => {
+  const checksRequired = [
+    "trendDigestHealth",
+    "trendSummaryGuardrails",
+    "trendDigestCheckConsistency",
+  ];
+  const checks = Object.fromEntries(checksRequired.map(key => [key, { status: "not_collected", ok: true }]));
+  const { result, summary } = await runQualityGateWithVerification(t, {
+    ok: true,
+    trendConsistency: { checks, checksRequired, issueCodes: [] },
+  }, ["--require-trend-health"]);
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 1);
+  assert.equal(summary.ok, false);
+  assert.equal(summary.trendConsistency.status, "fail");
+  assert.equal(summary.trendConsistency.ok, false);
 });
 
 test("the CI gate fails if the verifier omits trendConsistency", async t => {
