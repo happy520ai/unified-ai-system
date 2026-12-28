@@ -33,8 +33,33 @@ LABEL org.opencontainers.image.licenses="Apache-2.0"
 # this very digest, not guessed: `apt-cache policy` in the pinned base offers 2.6.2 as the candidate
 # from bookworm-security, which is exactly the fix version Trivy names, so both packages are pinned
 # up the same targeted way as libpcre2 and perl-base before them.
+# 2026-12-27: Trivy v0.74.0 on the published sha-73a300b gateway image reported six HIGH Debian CVEs
+# across 18 packages. Debian bookworm-security has fixed versions for util-linux, glibc, linux-pam,
+# zstd, shadow-utils, and zlib; pin those targeted packages rather than applying a blanket OS upgrade.
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends libpcre2-8-0=10.42-1+deb12u2 perl-base=5.36.0-7+deb12u4 apt=2.6.2 libapt-pkg6.0=2.6.2 \
+  && apt-get install -y --no-install-recommends \
+    libpcre2-8-0=10.42-1+deb12u2 \
+    perl-base=5.36.0-7+deb12u4 \
+    apt=2.6.2 \
+    libapt-pkg6.0=2.6.2 \
+    bsdutils=1:2.38.1-5+deb12u4 \
+    libblkid1=2.38.1-5+deb12u4 \
+    libmount1=2.38.1-5+deb12u4 \
+    libsmartcols1=2.38.1-5+deb12u4 \
+    libuuid1=2.38.1-5+deb12u4 \
+    mount=2.38.1-5+deb12u4 \
+    util-linux=2.38.1-5+deb12u4 \
+    util-linux-extra=2.38.1-5+deb12u4 \
+    libc-bin=2.36-9+deb12u15 \
+    libc6=2.36-9+deb12u15 \
+    libpam-modules=1.5.2-6+deb12u3 \
+    libpam-modules-bin=1.5.2-6+deb12u3 \
+    libpam-runtime=1.5.2-6+deb12u3 \
+    libpam0g=1.5.2-6+deb12u3 \
+    libzstd1=1.5.4+dfsg2-5+deb12u1 \
+    login=1:4.13.1+dfsg1-0+deb12u1 \
+    passwd=1:4.13.1+dfsg1-0+deb12u1 \
+    zlib1g=1:1.2.13.dfsg-1+deb12u1 \
   && rm -rf /var/lib/apt/lists/*
 
 # 直接安装 pnpm（不经 corepack）：qemu 跨架构构建下 corepack 的 tarball
