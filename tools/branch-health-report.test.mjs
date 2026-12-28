@@ -53,16 +53,23 @@ test("merged PR remnants are reported separately and ignore foreign or unknown s
     repository: "happy520ai/unified-ai-system",
     defaultBranch: "master",
     now: NOW,
-    branches: [branch("merged", oldCommit), branch("foreign", oldCommit), branch("unknown", oldCommit)],
-    openPullRequests: [],
+    branches: [
+      branch("merged", oldCommit),
+      branch("merged-open", oldCommit),
+      branch("foreign", oldCommit),
+      branch("unknown", oldCommit),
+    ],
+    openPullRequests: [pull(15, "merged-open")],
     mergedPullRequests: [
       pull(12, "merged", "2026-12-10T00:00:00.000Z"),
+      pull(15, "merged-open", "2026-12-10T00:00:00.000Z"),
       pull(13, "foreign", "2026-12-10T00:00:00.000Z", "someone-else/project"),
       { number: 14, title: "PR 14", merged_at: "2026-12-10T00:00:00.000Z", head: { ref: "unknown", repo: null } },
     ],
   });
 
   assert.deepEqual(result.mergedRemnants.map(({ name }) => name), ["merged"]);
+  assert.deepEqual(result.active.map(({ name }) => name), ["merged-open"]);
   assert.deepEqual(result.stale.map(({ name }) => name), ["foreign", "unknown"]);
   assert.equal(result.mergedRemnants[0].mergedPr.number, 12);
 });
@@ -85,6 +92,32 @@ test("rendered report is advisory and contains the review order", () => {
   assert.match(report, /> Advisory only: this report never deletes branches\./);
   assert.match(report, /`old`/);
   assert.match(report, /Delete merged PR branches/);
+});
+
+test("markdown table cells escape link syntax in pull request titles", () => {
+  const result = classifyBranches({
+    repository: "happy520ai/unified-ai-system",
+    defaultBranch: "master",
+    now: NOW,
+    branches: [branch("merged", oldCommit)],
+    openPullRequests: [],
+    mergedPullRequests: [
+      {
+        number: 42,
+        title: "[click](https://example.test)",
+        merged_at: "2026-12-10T00:00:00.000Z",
+        head: { ref: "merged", repo: { full_name: "happy520ai/unified-ai-system" } },
+      },
+    ],
+  });
+  const report = renderMarkdown({
+    repository: "happy520ai/unified-ai-system",
+    generatedAt: NOW.toISOString(),
+    result,
+  });
+
+  assert.ok(report.includes("\\[click\\]\\(https://example.test\\)"));
+  assert.doesNotMatch(report, /\[click\]\(https:\/\/example\.test\)/);
 });
 
 test("markdown table cells cannot escape their branch field", () => {

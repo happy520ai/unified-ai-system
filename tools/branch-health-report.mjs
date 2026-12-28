@@ -13,8 +13,13 @@ function positiveInteger(value, fallback = DEFAULT_STALE_DAYS) {
 
 function markdownCell(value) {
   return String(value ?? "")
+    .replaceAll("\\", "\\\\")
     .replaceAll("|", "\\|")
     .replaceAll("`", "\\`")
+    .replaceAll("[", "\\[")
+    .replaceAll("]", "\\]")
+    .replaceAll("(", "\\(")
+    .replaceAll(")", "\\)")
     .replaceAll("\n", " ");
 }
 
@@ -72,7 +77,7 @@ export function classifyBranches({
       };
     });
 
-  const mergedRemnants = all.filter((branch) => branch.mergedPr && !branch.protected);
+  const mergedRemnants = all.filter((branch) => branch.mergedPr && !branch.protected && !branch.hasOpenPullRequest);
   const stale = all.filter(
     (branch) => branch.stale && !branch.protected && !branch.hasOpenPullRequest && !branch.mergedPr,
   );

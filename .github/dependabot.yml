@@ -4,7 +4,7 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 5
     groups:
       github-actions-non-major:
         patterns:
@@ -17,7 +17,7 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 5
     groups:
       root-npm-non-major:
         patterns:
@@ -30,7 +30,7 @@ updates:
     directory: "/apps/ai-gateway-service"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 3
     groups:
       gateway-npm-non-major:
         patterns:
@@ -43,7 +43,7 @@ updates:
     directory: "/apps/agent-console"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 3
     groups:
       console-npm-non-major:
         patterns:
@@ -56,7 +56,7 @@ updates:
     directory: "/packages/mcp-server"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 3
     groups:
       mcp-server-npm-non-major:
         patterns:
@@ -69,7 +69,7 @@ updates:
     directory: "/packages/mcp-service"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 3
     groups:
       mcp-service-npm-non-major:
         patterns:
@@ -82,7 +82,7 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 1
+    open-pull-requests-limit: 3
     groups:
       docker-non-major:
         patterns:
