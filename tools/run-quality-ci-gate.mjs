@@ -193,66 +193,55 @@ function summarizeTrendConsistency(result, requireTrendHealth = false) {
     "trendSummaryGuardrails",
     "trendDigestCheckConsistency",
   ];
-  const checks = result?.parsedOutput?.checks?.trendConsistency || {};
-  const consistencyChecks = checks?.checks;
-  const issueCodes = Array.isArray(checks?.issueCodes) ? checks.issueCodes : [];
-  const requiredChecks = Array.isArray(checks?.checksRequired) && checks.checksRequired.length > 0
-    ? checks.checksRequired
-    : defaultChecksRequired;
-  const issueCodeSummary = checks?.issueCodeSummary && typeof checks.issueCodeSummary === "object"
-    ? checks.issueCodeSummary
+  const trendConsistency = result?.parsedOutput?.trendConsistency;
+  const issueCodes = Array.isArray(trendConsistency?.issueCodes) ? trendConsistency.issueCodes : [];
+  const hasRequiredChecksList = Array.isArray(trendConsistency?.checksRequired)
+    && trendConsistency.checksRequired.length > 0
+    && trendConsistency.checksRequired.every((key) => typeof key === "string" && key.length > 0);
+  const requiredChecks = hasRequiredChecksList ? trendConsistency.checksRequired : defaultChecksRequired;
+  const rawChecks = trendConsistency?.checks;
+  const consistencyChecks = rawChecks && typeof rawChecks === "object" && !Array.isArray(rawChecks)
+    ? rawChecks
+    : {};
+  const issueCodeSummary = trendConsistency?.issueCodeSummary
+    && typeof trendConsistency.issueCodeSummary === "object"
+    && !Array.isArray(trendConsistency.issueCodeSummary)
+    ? trendConsistency.issueCodeSummary
     : summarizeIssueCodes(issueCodes);
-
-  if (!consistencyChecks || typeof consistencyChecks !== "object") {
-    return {
-      status: "missing",
-      ok: false,
-      source: ".tmp/quality-scorecard.json",
-      issueCodes: [],
-      issueCodeSummary,
-      checks: {},
-      checksRequired: defaultChecksRequired,
-      hasMissingRequired: true,
-      hasNotCollected: false,
-      requiresTrendHealth: requireTrendHealth,
-    };
-  }
-
-  const checksEntries = Object.values(consistencyChecks);
-  const hasMissingRequired = Object.prototype.hasOwnProperty.call(checks, "hasMissingRequired")
-    ? Boolean(checks.hasMissingRequired)
-    : requiredChecks.some((key) => {
-      const check = consistencyChecks[key];
-      return !check || typeof check !== "object";
-    });
-  const hasNotCollected = Object.prototype.hasOwnProperty.call(checks, "hasNotCollected")
-    ? Boolean(checks.hasNotCollected)
-    : checksEntries.some((entry) => String(entry?.status ?? "").toLowerCase() === "not_collected");
-  const status = Object.prototype.hasOwnProperty.call(checks, "status") && checks.status
-    ? checks.status
-    : (() => {
-      const hasCheckFail = checksEntries.some(
-        (entry) => entry?.ok === false || entry?.status === "missing",
-      );
-      // Fresh-baseline signature: EVERY trend-consistency check absent or
-      // not_collected means the trend history itself is absent (a new ref or
-      // a cleared cache) — the expected state, not a broken run. Only a
-      // PARTIAL collection is a genuine failure.
-      const freshBaseline = !hasCheckFail && checksEntries.length > 0
-        && checksEntries.every((entry) => String(entry?.status ?? "").toLowerCase() === "not_collected");
-      return hasCheckFail || (requireTrendHealth && (hasMissingRequired || hasNotCollected) && !freshBaseline)
-        ? "fail"
-        : hasMissingRequired || hasNotCollected
-          ? "degraded"
-          : "pass";
-    })();
-  const ok = Object.prototype.hasOwnProperty.call(checks, "ok")
-    ? checks.ok
-    : status === "pass" || (!requireTrendHealth && status === "degraded");
+  const payloadMissing = !trendConsistency || typeof trendConsistency !== "object" || Array.isArray(trendConsistency);
+  const checksMissing = !rawChecks || typeof rawChecks !== "object" || Array.isArray(rawChecks);
+  const hasMissingRequired = payloadMissing || !hasRequiredChecksList || checksMissing || requiredChecks.some((key) => {
+    const check = consistencyChecks[key];
+    return !check || typeof check !== "object" || Array.isArray(check)
+      || typeof check.status !== "string" || check.status.length === 0
+      || typeof check.ok !== "boolean"
+      || check.status === "missing";
+  });
+  const hasNotCollected = requiredChecks.some(
+    (key) => String(consistencyChecks[key]?.status ?? "").toLowerCase() === "not_collected",
+  );
+  const allowedPassingStatuses = {
+    trendDigestHealth: "ok",
+    trendSummaryGuardrails: "ok",
+    trendDigestCheckConsistency: "consistent",
+  };
+  const allRequiredNotCollected = requiredChecks.length > 0 && requiredChecks.every((key) => {
+    const check = consistencyChecks[key];
+    return check?.status === "not_collected" && check.ok === true;
+  });
+  const hasNonPassingRequired = requiredChecks.some((key) => {
+    const check = consistencyChecks[key];
+    return !check || check.status !== allowedPassingStatuses[key] || check.ok !== true;
+  });
+  const status = hasMissingRequired
+    ? "missing"
+    : hasNonPassingRequired
+      ? (allRequiredNotCollected && !requireTrendHealth ? "degraded" : "fail")
+      : "pass";
 
   return {
     status,
-    ok,
+    ok: status === "pass" || (status === "degraded" && !requireTrendHealth),
     source: ".tmp/quality-scorecard.json",
     checks: consistencyChecks,
     checksRequired: requiredChecks,
@@ -490,30 +479,36 @@ function main() {
     verifyResult,
     args.requireTrendHealth,
   );
-  const trendConsistencyWarnings = trendConsistency.status === "degraded" && !args.requireTrendHealth
-    ? [
-      {
-        code: "quality_trend_consistency_degraded",
-        severity: "medium",
-        message: `trend consistency checks are degraded: ${(
-          trendConsistency.checksRequired ?? []
-        ).join(", ") || "required checks available"}`,
-        artifactPath: ".tmp/quality-scorecard.json",
+  const trendConsistencyIssues = trendConsistency.status === "degraded"
+    ? [{
+      code: "quality_trend_consistency_degraded",
+      severity: "medium",
+      message: `trend consistency checks are degraded: ${(trendConsistency.checksRequired ?? []).join(", ") || "required checks available"}`,
+      artifactPath: ".tmp/quality-ci-verification.json",
+      source: "quality-ci-verification",
+    }]
+    : trendConsistency.ok
+      ? []
+      : [{
+        code: trendConsistency.status === "missing"
+          ? "quality_trend_consistency_missing"
+          : "quality_trend_consistency_failed",
+        severity: "high",
+        message: `required trend consistency checks are ${trendConsistency.status}`,
+        artifactPath: ".tmp/quality-ci-verification.json",
         source: "quality-ci-verification",
-      },
-    ]
-    : [];
+      }];
   const issueCodes = flattenIssueCodes({
     issueCodes: [
       ...(verificationIssueCodes ?? []),
-      ...trendConsistencyWarnings,
+      ...trendConsistencyIssues,
     ],
     source: ".tmp/quality-ci-verification.json",
   });
   const issueCodeSummary = summarizeIssueCodes(issueCodes);
 
   const summary = {
-    ok: qualityResult.ok && drillResult.ok && verifyResult.ok,
+    ok: qualityResult.ok && drillResult.ok && verifyResult.ok && trendConsistency.ok,
     issueCodes,
     issueCodeSummary,
     qualityThreshold: args.qualityThreshold,
