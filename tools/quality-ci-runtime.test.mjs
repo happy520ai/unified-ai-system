@@ -18,6 +18,34 @@ async function fixture(t) {
   return async (name, content) => { const path = join(root, name); await writeFile(path, content); return path; };
 }
 
+async function runQualityGateWithVerification(t, verificationOutput) {
+  const file = await fixture(t), anchor = await file("anchor", "fixture");
+  const root = dirname(anchor), tools = join(root, "tools");
+  await mkdir(tools);
+  const source = dirname(fileURLToPath(import.meta.url));
+  for (const name of ["run-quality-ci-gate.mjs", "quality-command-budgets.mjs"]) {
+    await copyFile(join(source, name), join(tools, name));
+  }
+  await writeFile(
+    join(tools, "quality-scorecard.mjs"),
+    "process.stdout.write(JSON.stringify({pass:true,score:165,maxScore:165,percent:100}));",
+  );
+  await writeFile(
+    join(tools, "circuit-recovery-drill.mjs"),
+    "process.stdout.write(JSON.stringify({status:'recovered',recommendation:'none'}));",
+  );
+  await writeFile(
+    join(tools, "verify-ci-quality-artifacts.mjs"),
+    `process.stdout.write(${JSON.stringify(JSON.stringify(verificationOutput))});`,
+  );
+  const env = Object.fromEntries(["PATH", "SystemRoot", "WINDIR", "ComSpec", "PATHEXT", "TEMP", "TMP"]
+    .filter(key => process.env[key] !== undefined).map(key => [key, process.env[key]]));
+  const result = spawnSync(process.execPath, [join(tools, "run-quality-ci-gate.mjs"), "--json"], {
+    cwd: root, env, encoding: "utf8", windowsHide: true, timeout: 10000,
+  });
+  return { result, summary: JSON.parse(result.stdout) };
+}
+
 test("a successful JSON child and a complete failed report keep their actual verdicts", async t => {
   const file = await fixture(t), report = { score: 164, maxScore: 165, pass: false, checks: [{ name: "fixture", ok: false }] };
   const success = await file("success.mjs", "process.stdout.write(JSON.stringify({score:165,pass:true}));");
@@ -103,6 +131,111 @@ test("the actual CI wrapper fails malformed scoring and publishes parseable fail
   const artifact = JSON.parse(await readFile(join(root, ".tmp/quality-scorecard.json"), "utf8"));
   assert.equal(artifact.score, null); assert.equal(artifact.pass, false);
   assert.equal(artifact.issueCodes[0].code, "quality_command_output_invalid");
+});
+
+test("the CI gate reads the verifier's actual top-level trendConsistency payload", async t => {
+  const checksRequired = [
+    "trendDigestHealth",
+    "trendSummaryGuardrails",
+    "trendDigestCheckConsistency",
+  ];
+  const passingStatuses = {
+    trendDigestHealth: "ok",
+    trendSummaryGuardrails: "ok",
+    trendDigestCheckConsistency: "consistent",
+  };
+  const trendConsistency = {
+    checks: Object.fromEntries(checksRequired.map(key => [key, { status: passingStatuses[key], ok: true }])),
+    issueCodes: [],
+    issueCodeSummary: { total: 0, high: 0, medium: 0, low: 0, info: 0, unknown: 0, blocking: false },
+    checksRequired,
+  };
+  const verificationOutput = {
+    ok: true,
+    issueCodes: [],
+    issueCodeSummary: { total: 0, high: 0, medium: 0, low: 0, info: 0, unknown: 0, blocking: false },
+    artifacts: { quality: { path: ".tmp/quality-scorecard.json", valid: true } },
+    incidentBundle: { jsonPath: ".tmp/quality-trend-incident-bundle.json", valid: true },
+    checks: { qualityScore: 165, qualityMaxScore: 165, requiredScoreMet: true },
+    trendConsistency,
+    issues: [],
+    executedAtUtc: "2026-12-27T00:00:00.000Z",
+  };
+
+  const { result, summary } = await runQualityGateWithVerification(t, verificationOutput);
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 0);
+  assert.equal(summary.ok, true);
+  assert.equal(summary.trendConsistency.status, "pass");
+  assert.equal(summary.trendConsistency.ok, true);
+  assert.deepEqual(summary.trendConsistency.checksRequired, checksRequired);
+  assert.deepEqual(summary.trendConsistency.checks, trendConsistency.checks);
+});
+
+test("the CI gate fails if the verifier omits trendConsistency", async t => {
+  const { result, summary } = await runQualityGateWithVerification(t, { ok: true, checks: {} });
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 1);
+  assert.equal(summary.ok, false);
+  assert.equal(summary.trendConsistency.status, "missing");
+  assert.equal(summary.trendConsistency.ok, false);
+  assert.equal(summary.trendConsistency.hasMissingRequired, true);
+  assert.ok(summary.issueCodes.some(issue => issue.code === "quality_trend_consistency_missing"));
+});
+
+test("the CI gate fails if any required trend consistency check is not passing", async t => {
+  const checksRequired = [
+    "trendDigestHealth",
+    "trendSummaryGuardrails",
+    "trendDigestCheckConsistency",
+  ];
+  for (const failingCheck of [
+    { status: "fail", ok: false },
+    { status: "not_collected", ok: true },
+    { status: "unknown", ok: true },
+    { status: "ok", ok: false },
+  ]) {
+    const passingStatuses = {
+      trendDigestHealth: "ok",
+      trendSummaryGuardrails: "ok",
+      trendDigestCheckConsistency: "consistent",
+    };
+    const checks = Object.fromEntries(checksRequired.map(key => [key, { status: passingStatuses[key], ok: true }]));
+    checks.trendSummaryGuardrails = failingCheck;
+    const { result, summary } = await runQualityGateWithVerification(t, {
+      ok: true,
+      trendConsistency: { checks, checksRequired, issueCodes: [] },
+    });
+    assert.equal(result.error, undefined);
+    assert.equal(result.status, 1);
+    assert.equal(summary.ok, false);
+    assert.equal(summary.trendConsistency.status, "fail");
+    assert.equal(summary.trendConsistency.ok, false);
+    assert.ok(summary.issueCodes.some(issue => issue.code === "quality_trend_consistency_failed"));
+  }
+});
+
+test("the CI gate rejects a required trend check missing from the verifier payload", async t => {
+  const checksRequired = [
+    "trendDigestHealth",
+    "trendSummaryGuardrails",
+    "trendDigestCheckConsistency",
+  ];
+  const passingStatuses = {
+    trendDigestHealth: "ok",
+    trendSummaryGuardrails: "ok",
+    trendDigestCheckConsistency: "consistent",
+  };
+  const checks = Object.fromEntries(checksRequired.slice(1).map(key => [key, { status: passingStatuses[key], ok: true }]));
+  const { result, summary } = await runQualityGateWithVerification(t, {
+    ok: true,
+    trendConsistency: { checks, checksRequired, issueCodes: [] },
+  });
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 1);
+  assert.equal(summary.ok, false);
+  assert.equal(summary.trendConsistency.status, "missing");
+  assert.equal(summary.trendConsistency.hasMissingRequired, true);
 });
 
 test("the CI quality evidence assertion is piped through tee with pipefail enabled", t => {
