@@ -9,6 +9,11 @@ allowBuilds:
   # wrangler (taste-router devDependency) needs these to install its binaries.
   esbuild: true
   workerd: true
+minimumReleaseAgeExclude:
+  # GHSA-p9q2-3w37-w9wr (published 2026-12-30) affects minimatch 11.0.0..<11.0.25; the fix
+  # 11.0.25 shipped 2026-12-25, so no patched 11.x release is older than the release-age
+  # window yet. The pin is exact and the dependency-security gate still scans the tarball.
+  - minimatch@11.0.31
 overrides:
   # brace-expansion is pinned here because minimatch@10 resolves brace-expansion@^5 and the
   # lockfile has to stay deterministic. The pin has to MOVE when the pinned line carries a known
@@ -54,7 +59,12 @@ overrides:
   # GHSA-qxr8-q827-836c (fixed 14.0.6); 11.0.1 is affected by GHSA-c859-jr93-m5j4 (fixed
   # 11.0.8) and GHSA-cf2h-pxjq-68xw (fixed 11.0.7). 11.0.13 is the newest 11.x and clears both.
   glob@13: 14.0.6
-  minimatch@10: 11.0.13
+  # 2026-12-30: GHSA-p9q2-3w37-w9wr (superlinear mergeRows CPU DoS) affects minimatch
+  # 11.0.0..<11.0.25 and was published after the last green scan, so the 11.x pin moved to
+  # 11.0.31 (newest published 11.x) for both the 10.x request and the 11.x line that
+  # glob@14.0.6 / test-exclude@8.0.0 resolve. Only coverage tooling consumes this chain.
+  minimatch@10: 11.0.31
+  minimatch@11: 11.0.31
   # cross-spawn 7.0.6 is affected by GHSA-ghv9-86vm-4v8m and GHSA-m6qr-m48x-3xhh (fixed
   # 7.1.0) and GHSA-w3gc-668g-rf8f (fixed 7.1.1). 7.1.1 clears all three.
   cross-spawn@7: 7.1.1
